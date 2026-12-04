@@ -7152,10 +7152,23 @@ typedef unsigned long DWORD_PTR;
   INTERFACES.
 
   This macro is defined here so ckuusr.h sees it for shoif().
+
+  glibc added getifaddrs() and <ifaddrs.h> in version 2.3.  <stdio.h>
+  defines __GLIBC__ and __GLIBC_MINOR__ on glibc.  A Linux libc that
+  does not define __GLIBC__, such as musl, has getifaddrs().
+
+  Define NOGETIFADDRS to omit SHOW INTERFACES on any platform.
 */
 #ifdef TCPSOCKET
+#ifndef NOGETIFADDRS
 #if defined(__linux__) || defined(__GNU__)
+#ifdef __GLIBC__
+#if __GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 3)
 #define CK_GETIFADDRS
+#endif /* glibc 2.3 or later */
+#else /* __GLIBC__ */
+#define CK_GETIFADDRS
+#endif /* __GLIBC__ */
 #endif /* __linux__ || __GNU__ */
 #ifdef __FreeBSD__
 #define CK_GETIFADDRS
@@ -7169,6 +7182,7 @@ typedef unsigned long DWORD_PTR;
 #ifdef __APPLE__
 #define CK_GETIFADDRS
 #endif /* __APPLE__ */
+#endif /* NOGETIFADDRS */
 #endif /* TCPSOCKET */
 
 #include "ckclib.h"
