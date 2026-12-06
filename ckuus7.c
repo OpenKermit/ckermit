@@ -3669,7 +3669,8 @@ setfil(rmsflg) int rmsflg;
           debug(F110,"download zfnqfp",s,0);
 #endif /* ZFNQFP */
 
-          ckstrncpy(line,s,LINBUFSIZ);  /* Make a safe copy */
+          ckstrncpy(line,s,LINBUFSIZ);  /* cmcfm() can overwrite *s */
+          s = line;
 #ifndef MAC
           if ((x = cmcfm()) < 0)        /* Get confirmation */
             return(x);

@@ -879,6 +879,24 @@ typedef int MAINTYPE;
 #include <stdio.h>                      /* Begin by including this. */
 #include <ctype.h>                      /* and this. */
 
+/*
+  CK_LIBC5 marks Linux libc5.  The libc5 <features.h> defines
+  __GNU_LIBRARY__ as 1 and does not define __GLIBC__.  glibc defines
+  both.  musl defines neither.  <stdio.h> includes <features.h>.
+
+  libc5 lacks openpty() and <pty.h>, getifaddrs(), the IPv6 socket API
+  (struct in6_addr, getaddrinfo()), <poll.h>, and fseeko().
+*/
+#ifdef __linux__
+#ifdef __GNU_LIBRARY__
+#ifndef __GLIBC__
+#ifndef CK_LIBC5
+#define CK_LIBC5
+#endif /* CK_LIBC5 */
+#endif /* __GLIBC__ */
+#endif /* __GNU_LIBRARY__ */
+#endif /* __linux__ */
+
 #ifdef VMS
 #include <types.h>                      /* Ensure off_t. */
 #include "ckvrms.h"                     /* Get NAMDEF NAMX_C_MAXRSS. */
@@ -2577,7 +2595,9 @@ _PROTOTYP( void bleep, (short) );
 #ifndef NO_OPENPTY                      /* Can use openpty() */
 #ifndef HAVE_OPENPTY
 #if defined(__linux__) || defined(__GNU__)
+#ifndef CK_LIBC5
 #define HAVE_OPENPTY
+#endif /* CK_LIBC5 */
 #else
 #ifdef __FreeBSD__
 #define HAVE_OPENPTY
@@ -5312,8 +5332,13 @@ typedef unsigned int u_int;
 #define CKFSEEK(a,b,c) fseek64(a,b,c)
 #define CKFTELL(a) ftell64(a)
 #else /* IRIX */
+#ifdef CK_LIBC5                         /* libc5 lacks fseeko() */
+#define CKFSEEK(a,b,c) fseek(a,b,c)
+#define CKFTELL(a) ftell(a)
+#else /* CK_LIBC5 */
 #define CKFSEEK(a,b,c) fseeko(a,b,c)
 #define CKFTELL(a) ftello(a)
+#endif /* CK_LIBC5 */
 #endif  /* IRIX */
 #else  /* Not  _LARGEFILE_SOURCE */
 #define CKFSEEK(a,b,c) fseek(a,b,c)
@@ -7152,10 +7177,26 @@ typedef unsigned long DWORD_PTR;
   INTERFACES.
 
   This macro is defined here so ckuusr.h sees it for shoif().
+
+  glibc added getifaddrs() and <ifaddrs.h> in version 2.3.  <stdio.h>
+  defines __GLIBC__ and __GLIBC_MINOR__ on glibc.  libc5 (CK_LIBC5)
+  lacks getifaddrs().  musl has getifaddrs() and defines neither
+  __GLIBC__ nor CK_LIBC5.
+
+  Define NOGETIFADDRS to omit SHOW INTERFACES on any platform.
 */
 #ifdef TCPSOCKET
+#ifndef NOGETIFADDRS
 #if defined(__linux__) || defined(__GNU__)
+#ifdef __GLIBC__
+#if __GLIBC__ > 2 || (__GLIBC__ == 2 && __GLIBC_MINOR__ >= 3)
 #define CK_GETIFADDRS
+#endif /* glibc 2.3 or later */
+#else /* __GLIBC__ */
+#ifndef CK_LIBC5
+#define CK_GETIFADDRS
+#endif /* CK_LIBC5 */
+#endif /* __GLIBC__ */
 #endif /* __linux__ || __GNU__ */
 #ifdef __FreeBSD__
 #define CK_GETIFADDRS
@@ -7169,6 +7210,7 @@ typedef unsigned long DWORD_PTR;
 #ifdef __APPLE__
 #define CK_GETIFADDRS
 #endif /* __APPLE__ */
+#endif /* NOGETIFADDRS */
 #endif /* TCPSOCKET */
 
 #include "ckclib.h"

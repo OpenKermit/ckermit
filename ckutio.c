@@ -1938,7 +1938,9 @@ ck_deadline_expired() {
 #define CK_DLPOLL
 #else
 #if defined(__linux__) || defined(__GNU__)
+#ifndef CK_LIBC5                        /* libc5 lacks <poll.h> */
 #define CK_DLPOLL
+#endif /* CK_LIBC5 */
 #else
 #ifdef __FreeBSD__
 #define CK_DLPOLL

@@ -1176,7 +1176,7 @@ tests/unit/bin/test_zfnqfp: tests/unit/test_zfnqfp.c ckufio.c ckclib.c ckcfnp.h
 	  Darwin) GCSECTIONS="-Wl,-dead_strip" ;; \
 	  *) GCSECTIONS="-Wl,--gc-sections" ;; \
 	esac; \
-	$(CC) $(CFLAGS) -I. $(UNIT_GC_CFLAGS) \
+	$(CC) $(CFLAGS) -I. $(UNIT_GC_CFLAGS) -DCKREALPATHFN=test_realpath \
 		-c ckufio.c -o tests/unit/bin/ckufio_test.$(EXT); \
 	$(CC) $(CFLAGS) -I. $(UNIT_GC_CFLAGS) \
 		-c ckclib.c -o tests/unit/bin/ckclib_test_zfnqfp.$(EXT); \
@@ -2199,7 +2199,6 @@ buildlog:
 	./ckubuildlog -v
 
 netbsd-clang netbsdclang:
-	# Dummy comment \
 	@echo 'Making C-Kermit $(CKVER) for Linux with Clang compiler'
 	$(MAKE) CC=clang CC2=clang KTARGET=$${KTARGET:-$(@)} \
 	"LNKFLAGS = $(LNKFLAGS)" \
@@ -2233,8 +2232,7 @@ netbsd-notcp:
 # NetBSD with "legacy" and deprecated features removed:
 # FTP, Telnet, Rlogin, Wtmp logging, and arrow keys,
 # which depend on a deprecated API that has no undeprecated replacement.
-netbsd-nodeprecated: \
-	# Dummy comment \
+netbsd-nodeprecated:
 	@echo 'Making C-Kermit $(CKVER) for Linux without deprecated features'
 	$(MAKE) KTARGET=$${KTARGET:-$(@)} \
 	KFLAGS="-DNODEPRECATED $(KFLAGS)" \
@@ -6405,7 +6403,6 @@ hpux1000:
 	   [AB].11.?*)  KFLAGS='-DHPUX1100 -D__HP_CURSES $(KFLAGS)' ; \
 	                AFLAGS='' ; LIBS='-lcurses' ;; \
 	esac ; \
-	#echo KTARGET="$${KTARGET:-$(@)}" ; \
 	case "$${KTARGET:-$(@)}" in \
 	  hpux1000 | hpux1000t | \
 	  hpux1100 | hpux1100t) \
@@ -6741,7 +6738,6 @@ linuxp:
 linux gnu-linux:
 	@echo "Making C-Kermit for `uname -spm` $(CC) \
 `$(CC) -dumpversion`..."; \
-	# Dummy comment \
 	DCL_ERRNO='-DDCL_ERRNO';  \
 	if egrep -r \
 	  "(int *errno|\#define *errno|\# *define *errno)" /usr/include/* \
@@ -6960,8 +6956,7 @@ linux-2015:
 # Linux with "legacy" and "deprecated" features removed:
 # FTP, Telnet, Rlogin, Wtmp logging.  And arrow keys, which depend on
 # a deprecated API that as yet has no undeprecated replacement.
-linux-nodeprecated: \
-	# Dummy comment \
+linux-nodeprecated:
 	@echo 'Making C-Kermit $(CKVER) for Linux without deprecated features'
 	$(MAKE) linux KTARGET=$${KTARGET:-$(@)} \
 	KFLAGS="-DNODEPRECATED $(KFLAGS)" \
@@ -9458,7 +9453,7 @@ minix3:
 	$(MAKE) wermit KTARGET=$${KTARGET:-$(@)} \
 	"CFLAGS= -DPOSIX -DNOUUCP -DNOLEARN -DMINIX2 -DMINIX3 \
 	-DNO_PARAM_H -DNOSYSLOG -DNOGETUSERSHELL -DNOINITGROUPS \
-	-DNOFTRUNCATE -DDNOREALPATH -DTCPSOCKET -DNOTIMEZONE -DNORLOGIN \
+	-DNOFTRUNCATE -DNOREALPATH -DTCPSOCKET -DNOTIMEZONE -DNORLOGIN \
 	-DNOFTP -DNO_DNS_SRV -DNOIKSD $(KFLAGS) -O"
 
 #MINIX3 - MINIX 3.0
@@ -9472,7 +9467,7 @@ minix3+select:
 	$(MAKE) xermit KTARGET=$${KTARGET:-$(@)} \
 	"CFLAGS= -DPOSIX -DNOUUCP -DNOLEARN -DMINIX2 -DMINIX3 \
 	-DNO_PARAM_H -DNOSYSLOG -DNOGETUSERSHELL -DNOINITGROUPS \
-	-DNOFTRUNCATE -DDNOREALPATH -DTCPSOCKET -DNOTIMEZONE -DNORLOGIN \
+	-DNOFTRUNCATE -DNOREALPATH -DTCPSOCKET -DNOTIMEZONE -DNORLOGIN \
 	-DNOFTP -DNO_DNS_SRV -DNOIKSD $(KFLAGS) -O"
 
 #MINIX315 - MINIX 3 1.5 - January 2010

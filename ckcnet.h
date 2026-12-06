@@ -1211,10 +1211,14 @@ typedef char * caddr_t; /* core address type */
 /*
   Detect IPv6 capability and, when present, define CK_IPV6.  This will
   be used throughout the codebase to gate on platform support for IPv6.
+  Linux kernel headers on libc5 systems define AF_INET6, but libc5
+  (CK_LIBC5) lacks struct in6_addr and getaddrinfo().
 */
 #ifdef TCPSOCKET
 #ifdef AF_INET6
+#ifndef CK_LIBC5
 #define CK_IPV6
+#endif /* CK_LIBC5 */
 #endif /* AF_INET6 */
 #endif /* TCPSOCKET */
 
