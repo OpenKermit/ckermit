@@ -163,8 +163,10 @@ jobs:
       # gcc-arm-linux-gnueabihf provides code generation, driven via
       # musl-gcc's REALGCC override.
       #
-      # The arm64 CPU executes armhf binaries directly in AArch32 mode,
-      # so no emulation is needed for test execution.
+      # The build runs armhf host tools such as wart, and the tests run
+      # the armhf wermit.  Some arm64 runner hosts execute AArch32 code
+      # natively and some do not.  tools/armhf-exec-setup.sh probes
+      # the host and falls back to qemu-arm-static through binfmt_misc.
       #
       # i386 builds inside a Debian container (tools/i386-musl-container.sh)
       # for the i486 instruction set. The amd64 runner executes the
@@ -181,6 +183,7 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y musl-tools:armhf \
               linux-libc-dev:armhf
+            tools/armhf-exec-setup.sh
             tools/build-musl-libs.sh .ci-cache/musl-libs armhf
           elif [ "${{ matrix.arch }}" = "i386" ]; then
             tools/i386-musl-container.sh \
