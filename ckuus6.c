@@ -5613,6 +5613,7 @@ domydir(cx) int cx;
 
     int chmtopt = CHMT_U;
     char name[CKMAXPATH+1], outfile[CKMAXPATH+1], *p = NULL, c = NUL;
+    char chgspec[CKMAXPATH+1];          /* CHANGE filespec as given */
     char linebuf[CKMAXPATH+CKMAXPATH+256];
     char string1[1024], string2[1024];  /* For CHANGE */
     char modtime[100];
@@ -6110,6 +6111,7 @@ domydir(cx) int cx;
         }
     }
     ckstrncpy(line,cmresult.sresult,LINBUFSIZ); /* Safe copy of filespec */
+    ckstrncpy(chgspec,line,CKMAXPATH+1); /* Unbraced copy for CHANGE */
 
 /* ^^^ START MULTIPLE */
 
@@ -6437,9 +6439,10 @@ domydir(cx) int cx;
         char bbuf[CKMAXPATH+1];
 
         /* Source directory path */
-        fp = zfnqfp(name,(int)sizeof(chgsourcedir),chgsourcedir);
+        fp = zfnqfp(chgspec,(int)sizeof(chgsourcedir),chgsourcedir);
         if (fp) {
-            chgsourcedir[fp->fname - fp->fpath] = NUL;
+            if (fp->fname)              /* fname is NULL for a directory */
+              chgsourcedir[fp->fname - fp->fpath] = NUL;
             debug(F110,"CHANGE source directory",chgsourcedir,0);
             if (chgdestdir[0]) {
                 debug(F110,"CHANGE destination directory",chgdestdir,0);
@@ -6540,6 +6543,38 @@ domydir(cx) int cx;
                 continue;
             }
             debug(F101,"CHANGE changeinplace","",changeinplace);
+
+#ifdef OS2ORUNIX
+            {
+                /*
+                  Refuse to write the new copy or the backup over the input
+                  file.  The check covers files in subdirectories and
+                  patterns with wildcards in directory names.  CHANGE runs
+                  the check before opening any output file.
+                */
+                char chk[CKMAXPATH+1], * p7 = name, * p6 = NULL, * d7;
+                int i7;
+                while (*p7++) { if (ISDIRSEP(*p7)) p6 = p7; } /* Name only */
+                for (i7 = 0; i7 < 2; i7++) {
+                    if (i7 == 0)
+                      d7 = changeinplace ? "" : chgdestdir;
+                    else
+                      d7 = changebackup ? chgbackupdir : "";
+                    if (!*d7)
+                      continue;
+                    ckstrncpy(chk,d7,CKMAXPATH);
+                    if (!p6)
+                      ckstrncat(chk,STRDIRSEP,CKMAXPATH);
+                    ckstrncat(chk,p6 ? p6 : name,CKMAXPATH);
+                    if (zcmpfn(name,chk)) {
+                        printf("?%s and source directories are the same\n",
+                               i7 ? "Backup" : "Destination");
+                        success = 0;
+                        goto xdomydir;
+                    }
+                }
+            }
+#endif /* OS2ORUNIX */
 
             if (changeinplace) {        /* CHANGing in place? */
                 int x8 = 0;

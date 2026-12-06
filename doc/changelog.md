@@ -1,9 +1,69 @@
 # OpenKermit C-Kermit Changelog
 
-# C-Kermit 11.1.521 (NOT YET RELEASED_
+# C-Kermit 11.1.521 (NOT YET RELEASED)
+
+This version began with an effort to improve compatibility with Illumos and very
+old (late 1990s to early 2000s) Linux distributions.  While working on the
+latter, pulled on several threads uncovered corner-case bugs in pathname
+handling.
 
 - Applied patch from @jayjwa to fix the build on Illumos.  Also adds a new
   `illumos` makefile target.  Fixed #59.
+
+- Fixed the build on Linux libc5, such as Debian 1.3.  Added `CK_LIBC5`, which
+  gets defined when `__GNU_LIBRARY__` is present, but `__GLIBC__` isn't, which
+  indicates Linux libc5.  Then, on libc5, we omit features not present in that
+  version.  Reported by @johnsonjh in #61.
+
+- [11] Fixed a crash at startup on C libraries that predate POSIX.1-2008, such
+  as Linux libc5.  Kermit now passes a `PATH_MAX`-byte buffer to `realpath()`
+  instead of NULL.  Reported by @johnsonjh in #61.  Commit 851f8ee9 introduced
+  the bug in C-Kermit 11.0.501 of 2026.
+
+- [9] Fixed a crash in `CHANGE` when its argument, wrapped in braces, named an
+  existing directory.  For example, `CHANGE sub` crashed when a directory
+  named `{sub}` existed.  Commit 6100ebcc introduced the bug in C-Kermit
+  9.0.304 Dev.17 of 2016.
+
+- [9] Fixed `CHANGE /DESTINATION` and `/BACKUP` when the output file matched
+  the input file.  Previously, `CHANGE` truncated the input before reading it.
+  For example, `CHANGE /DESTINATION:sub sub/*.txt` emptied the files in `sub`.
+  `CHANGE` now refuses with "Destination and source directories are the same",
+  including for files in subdirectories under `/RECURSIVE`.  `CHANGE` also no
+  longer refuses a valid destination such as `/DESTINATION:.` for a directory
+  argument.  Commit 6100ebcc introduced the bug in C-Kermit 9.0.304 Dev.17 of
+  2016.
+
+- [8] Fixed full pathnames of directories when `realpath()` fails or the build
+  defines `NOREALPATH`.  In these cases, `REMOTE SPACE` rejected every
+  directory, and `SET FILE DOWNLOAD-DIRECTORY` with a relative name set no
+  download directory.  Commit 4e0c0d29 introduced the bug in C-Kermit 8.0.211
+  of 2004.
+
+- [8] Fixed `SET FILE DOWNLOAD-DIRECTORY` when Kermit could not get the full
+  pathname of its argument.  The download directory became empty instead of the
+  name as typed.  Commit c88d9b85 introduced the bug in C-Kermit 8.0.200 of
+  2001.
+
+- [8] Fixed full pathnames that exactly fill the result buffer.  Kermit
+  previously returned the pathname with its last byte cut off instead of
+  failing.  Commit c88d9b85 introduced the bug in C-Kermit 8.0.200 of 2001.
+
+- [7] Fixed `./`, `/.`, and `/..` handling in full pathname resolution when
+  `realpath()` fails or `NOREALPATH` is defined.  A pathname that ends
+  in `/.` or `/..` was not collapsed when it nearly filled the buffer.  `./`
+  alone failed instead of naming the current directory.  Commit d0f8b1da
+  introduced both bugs in C-Kermit 7.0.197 of 2000.
+
+- [6] Fixed truncation of long absolute pathnames when `realpath()` fails or
+  the build defines `NOREALPATH`.  An absolute pathname too long for the
+  result buffer was cut off instead of rejected.  Commit 4b5eddea introduced
+  the bug in C-Kermit 6.0.192 of 1996.
+
+- [9] Fixed a typo in the `minix3` and `minix3+select` makefile targets.  They
+  passed `-DDNOREALPATH` instead of `-DNOREALPATH`.  Commit 0fd869b4 introduced
+  the bug in the `minix3` target in C-Kermit 9.0.302 of 2011.  Commit 1123b9b7
+  copied it to `minix3+select` in C-Kermit 10.0 Beta.07 of 2022.
 
 # C-Kermit 11.1.520
 

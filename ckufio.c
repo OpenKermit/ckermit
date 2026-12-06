@@ -568,18 +568,18 @@ _PROTOTYP( struct passwd * getpwent, (void) );
 #include <sys/time.h>
 #endif /* __APPLE__ */
 
-/* If we're building SOLARIS, but it's actually illumos, handle PAM_CONST
-   in a similar fashion to not SOLARIS at all.
+/* illumos builds define SOLARIS and use the same PAM_CONST as
+   non-Solaris builds.
 */
 #ifdef SOLARIS
 #ifdef __illumos__
 #define PAM_CONST CONST
-#else /* __illumos __ */
+#else /* __illumos__ */
 #define PAM_CONST
-#endif /* SOLARIS */
+#endif /* __illumos__ */
 #else /* SOLARIS */
 #define PAM_CONST CONST
-#endif
+#endif /* SOLARIS */
 
 static char * pam_pw = NULL;
 
@@ -7483,6 +7483,36 @@ zfseek(pos) CK_OFF_T pos;
 
 /*  Z F N Q F P  --  Convert filename to fully qualified absolute pathname */
 
+#ifdef CKREALPATH
+/* The unit tests define CKREALPATHFN to intercept realpath() calls. */
+#ifdef CKREALPATHFN
+_PROTOTYP( char * CKREALPATHFN, (const char *, char *) );
+#else
+#define CKREALPATHFN realpath
+#endif /* CKREALPATHFN */
+
+/*
+  realpath() writes at most PATH_MAX bytes into a supplied buffer.
+  Some older systems use MAXPATHLEN instead.  CKRPBUFSIZ is the larger
+  of the two.  Without either, zfnqfp() passes NULL so realpath()
+  allocates the result.  Passing NULL requires POSIX.1-2008.  Linux
+  libc5 crashes on a NULL buffer.
+*/
+#ifdef PATH_MAX
+#define CKRPBUFSIZ PATH_MAX
+#endif /* PATH_MAX */
+#ifdef MAXPATHLEN
+#ifdef CKRPBUFSIZ
+#if MAXPATHLEN > CKRPBUFSIZ
+#undef CKRPBUFSIZ
+#define CKRPBUFSIZ MAXPATHLEN
+#endif /* MAXPATHLEN > CKRPBUFSIZ */
+#else
+#define CKRPBUFSIZ MAXPATHLEN
+#endif /* CKRPBUFSIZ */
+#endif /* MAXPATHLEN */
+#endif /* CKREALPATH */
+
 /*
   Given a possibly unqualified or relative file specification fn, zfnqfp()
   returns the fully qualified filespec for the same file, returning a struct
@@ -7505,6 +7535,9 @@ zfnqfp(fname, buflen, buf)  char * fname; int buflen; char * buf;
     int len;
 #ifdef CKREALPATH
     char * rp;
+#ifdef CKRPBUFSIZ
+    static char rpbuf[CKRPBUFSIZ + 1];
+#endif /* CKRPBUFSIZ */
 #endif /* CKREALPATH */
     char sb[32], * tmp;
     int i = 0, j = 0, k = 0, x = 0, y = 0;
@@ -7516,6 +7549,8 @@ zfnqfp(fname, buflen, buf)  char * fname; int buflen; char * buf;
     if (!*s)
       return(NULL);
     if (!buf)
+      return(NULL);
+    if (buflen < 1)
       return(NULL);
 
     /* Initialize the data structure */
@@ -7539,7 +7574,11 @@ zfnqfp(fname, buflen, buf)  char * fname; int buflen; char * buf;
 
 #ifdef CKREALPATH
 
-    rp = realpath(s,NULL);
+#ifdef CKRPBUFSIZ
+    rp = CKREALPATHFN(s,rpbuf);
+#else
+    rp = CKREALPATHFN(s,NULL);
+#endif /* CKRPBUFSIZ */
     if (!rp) {
         debug(F111,"zfnqfp realpath fails",s,errno);
         /* If realpath() fails use the do-it-yourself method */
@@ -7547,16 +7586,20 @@ zfnqfp(fname, buflen, buf)  char * fname; int buflen; char * buf;
         goto norealpath;
     }
     len = (int)strlen(rp);
-    if (len > buflen) {
+    if (len >= buflen) {                /* buf[] needs room for the NUL */
         debug(F111,"zfnqfp result too long",ckitoa(buflen),len);
+#ifndef CKRPBUFSIZ
         free(rp);
+#endif /* CKRPBUFSIZ */
         return(NULL);
     } else {
         ckstrncpy(buf,rp,buflen);
     }
+#ifndef CKRPBUFSIZ
     free(rp);
-    if (buf[len-1] != '/') {
-        if ((itsadir = isdir(buf)) && len < (buflen - 1)) {
+#endif /* CKRPBUFSIZ */
+    if ((itsadir = isdir(buf))) {
+        if (buf[len-1] != '/' && len < (buflen - 1)) {
             buf[len++] = '/';
             buf[len] = NUL;
         }
@@ -7600,8 +7643,11 @@ zfnqfp(fname, buflen, buf)  char * fname; int buflen; char * buf;
         } else
           break;
     }
-    if (!*s) return(NULL);
+    if (!*s)                            /* "./" alone names the current */
+      s = ".";                          /* directory */
     if (*s == '/') {                    /* Pathname is absolute */
+        if ((int)strlen(s) >= len)      /* buf[] needs room for the NUL */
+          return(NULL);
         ckstrncpy(buf,s,len);
         x = (int)strlen(buf);
         y = 0;
@@ -7628,13 +7674,13 @@ zfnqfp(fname, buflen, buf)  char * fname; int buflen; char * buf;
     len = j;
     debug(F101,"zfnqfp len","",len);
 
-    /* Catch dangling "/." or "/.." */
+    /* Append "/" to a dangling "/." or "/.." so the loop collapses it */
     if ((j > 1 && buf[j-1] == '.' && buf[j-2] == '/') ||
         (j > 2 && buf[j-1] == '.' && buf[j-2] == '.' && buf[j-3] == '/')) {
-        if (j < buflen - 2) {
-            buf[j] = '/';
-            buf[j+1] = NUL;
-        }
+        if (j > buflen - 2)             /* No room for "/" and NUL */
+          return(NULL);
+        buf[j] = '/';
+        buf[j+1] = NUL;
     }
     j = -1;                             /* j = position of rightmost "/" */
     i = 0;                              /* i = destination index */
@@ -7685,8 +7731,13 @@ zfnqfp(fname, buflen, buf)  char * fname; int buflen; char * buf;
             buf[i++] = '/';
             buf[i] = NUL;
         }
+        fnfp.fname = NULL;              /* A directory has no basename */
+        fnfp.fpath = (char *)buf;
+        fnfp.len = i;
+        debug(F111,"zfnqfp dir path",fnfp.fpath,i);
+        return(&fnfp);
     }
-    if (!itsadir && (j > -1)) {         /* Set pointer to basename */
+    if (j > -1) {                       /* Set pointer to basename */
         fnfp.fname = (char *)(buf + j);
         fnfp.fpath = (char *)buf;
         fnfp.len = i;
