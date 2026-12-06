@@ -1,6 +1,8 @@
 # OpenKermit C-Kermit Changelog
 
-# C-Kermit 11.1.521 (NOT YET RELEASED)
+# C-Kermit 11.1.521
+
+December 5, 2026
 
 This version began with an effort to improve compatibility with Illumos and very
 old (late 1990s to early 2000s) Linux distributions.  While working on the
