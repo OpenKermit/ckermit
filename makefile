@@ -6805,6 +6805,7 @@ linux gnu-linux:
 	  then HAVE_LOCKDEV='-DHAVE_LOCKDEV' ; \
 	  else HAVE_LOCKDEV='' ; \
 	fi ; \
+	HAVE_LIBLOCKDEV=''; \
 	if test -n '$$HAVE_LOCKDEV'; then \
 	  if ld -llockdev > /dev/null 2> /dev/null; then \
 	    HAVE_LIBLOCKDEV='-llockdev'; \
@@ -6826,7 +6827,7 @@ linux gnu-linux:
 	$(KFLAGS)" \
 	"LIBS=$(LIBS) $$LIB_UTIL \
 	  $$HAVE_LIBCURSES $$HAVE_LIBTINFO $$HAVE_RESOLV $$HAVE_CRYPT \
-	  $$HAVE_LOCKDEV" \
+	  $$HAVE_LIBLOCKDEV" \
 	linuxa
 
 # Force compilation with gcc

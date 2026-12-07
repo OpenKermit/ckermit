@@ -1,5 +1,16 @@
 # OpenKermit C-Kermit Changelog
 
+# C-Kermit 11.1.522
+
+NOT YET RELEASED
+
+- [9] Fixed the `linux` makefile target on systems with lockdev, such as Fedora
+  and RHEL.  The target detected lockdev and compiled with `-DHAVE_LOCKDEV`, but
+  passed `-DHAVE_LOCKDEV` to the linker instead of `-llockdev`.  This, of
+  course, didn't work.  Fixes #63, which was reported by @johnsonjh in #63.
+  Commit 09ec7f3d introduced the `linux` makefile target, and with it this bug,
+  in C-Kermit 9.0.304 Dev.16 of 2016.
+
 # C-Kermit 11.1.521
 
 December 5, 2026
