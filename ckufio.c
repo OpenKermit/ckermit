@@ -875,7 +875,7 @@ extern int ckxlogging;
 #include "ckcnet.h"                     /* struct sockaddr */
 #include "ckcfnp.h"                     /* Prototypes (must be last) */
 
-int ckxanon = 1;                        /* Anonymous login ok */
+int ckxanon = ANON_ON;                  /* Anonymous login mode */
 int ckxperms = 0040;                    /* Anonymous file permissions */
 int ckxpriv = 1;                        /* Priv'd login ok */
 

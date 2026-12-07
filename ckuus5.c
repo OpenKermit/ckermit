@@ -8422,7 +8422,9 @@ doshow(x) int x;
 #endif /* CKWTMP */
 #ifdef IKSD
 #ifdef CK_LOGIN
-          printf(" --anonymous:%d\n",ckxanon);
+          printf(" --anonymous:%s\n",
+                 ckxanon == ANON_AUTO ? "automatic" :
+                 (ckxanon ? "on" : "off"));
 #ifdef UNIX
           printf(" --privid:%d\n",ckxpriv);
 #endif /* UNIX */

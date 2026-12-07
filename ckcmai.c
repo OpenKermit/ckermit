@@ -2260,6 +2260,7 @@ VOID ikslogin (  )
     if (inserver) {
         int i;
         extern int arg_x;               /* Flag for '-x' on command line */
+        extern int ckxanon;             /* Anonymous login mode */
 #ifndef NOSPL
         extern struct mtab *mactab;         /* For ON_LOGIN macro. */
         extern int nmac;
@@ -2268,6 +2269,33 @@ VOID ikslogin (  )
         debug(F110,"MAIN clienthost",clienthost,0);
         srvidl = timelimit = logintimo; /* For interactive login */
         rtimer();                       /* Reset timer */
+/*
+  ANONYMOUS LOGIN AUTOMATIC logs the session in as "anonymous" without
+  prompting.  On failure, ikslogin() restores uidbuf and falls through
+  to the login loop.  The attempt does not count against iks_retry.
+*/
+        if (!x_logged && ckxanon == ANON_AUTO) {
+            char savuid[UIDBUFLEN];
+
+            ckstrncpy(savuid,uidbuf,UIDBUFLEN);
+#ifdef TNCODE
+            tn_wait("anonymous login");
+            tn_push();
+#endif /* TNCODE */
+            debug(F100,"IKSD automatic anonymous login","",0);
+            x_logged = ckxlogin((CHAR *)"anonymous",(CHAR *)"iksd-auto",
+                                NULL,0);
+            debug(F101,"IKSD automatic anonymous login","",x_logged);
+            if (!x_logged) {
+#ifdef CKSYSLOG
+                if (ckxsyslog >= SYSLG_LI && ckxlogging)
+                  cksyslog(SYSLG_LI, 1, "login",
+                           "automatic anonymous login failed:",
+                           clienthost ? clienthost : "(unknown host)");
+#endif /* CKSYSLOG */
+                ckstrncpy(uidbuf,savuid,UIDBUFLEN);
+            }
+        }
         for (i = 0; i < iks_retry && !x_logged; i++) { /* Count retries */
             if (gtimer() > logintimo)
               break;
