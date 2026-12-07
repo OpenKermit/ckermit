@@ -14815,7 +14815,9 @@ sho_iks() {
     printf("  Anonymous Account:   %s\r\n",anonacct?anonacct:"<none>");
 #endif /* OS2 */
     printf("  Anonymous Initfile:  %s\r\n",anonfile?anonfile:"<none>");
-    printf("  Anonymous Login:     %d\r\n",ckxanon);
+    printf("  Anonymous Login:     %s\r\n",
+           ckxanon == ANON_AUTO ? "automatic" :
+           (ckxanon ? "on" : "off"));
     printf("  Anonymous Root:      %s\r\n",anonroot?anonroot:"<none>");
 #endif /* CK_LOGIN */
     printf("  Bannerfile:          %s\r\n",bannerfile?bannerfile:"<none>");

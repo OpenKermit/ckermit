@@ -4,6 +4,11 @@
 
 NOT YET RELEASED
 
+- Added an automatic anonymous login mode to IKSD, which can be set with `SET
+  IKS ANONYMOUS LOGIN AUTOMATIC` in iksd.conf, or `--anonymous:automatic` on the
+  iksd command line.  This mode logs each session in as `anonymous` without
+  prompting for a username or password.  Requested by @johnsonjh in #64.
+
 - [9] Fixed the `linux` makefile target on systems with lockdev, such as Fedora
   and RHEL.  The target detected lockdev and compiled with `-DHAVE_LOCKDEV`, but
   passed `-DHAVE_LOCKDEV` to the linker instead of `-llockdev`.  This, of

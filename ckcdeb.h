@@ -1542,6 +1542,11 @@ extern int errno;                       /* fdc 1 November 2022 */
 #endif /* IKSD */
 #endif /* NOIKSD */
 
+/* IKSD anonymous login modes stored in ckxanon */
+#define ANON_OFF  0                     /* Refuse anonymous logins */
+#define ANON_ON   1                     /* Allow anonymous logins */
+#define ANON_AUTO 2                     /* Log in as anonymous, no prompt */
+
 #ifdef IKSD                             /* IKSD options... */
 #ifndef IKSDCONF                        /* IKSD configuration file */
 #ifdef UNIX

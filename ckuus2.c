@@ -10826,7 +10826,7 @@ static char * hsetiks[] = {
 "  of the SET IKS INITFILE command which applies only to real users.",
 #endif /* OS2 */
 " ",
-"SET IKS ANONYMOUS LOGIN { ON, OFF }",
+"SET IKS ANONYMOUS LOGIN { ON, OFF, AUTOMATIC }",
 #ifdef OS2
 "  Whether anonymous logins are allowed.  By default they are NOT allowed,",
 "  so this option need be included only to allow them (or for clarity, to",
@@ -10849,12 +10849,20 @@ static char * hsetiks[] = {
 "  from SHOWing sensitive data about the operating system or the IKS",
 "  configuration.",
 #else
-"  Whether anonymous logins are allowed. By default they are allowed, so this",
-"  option need be included only to disallow them (or for clarity, to emphasize"
-,
-"  they are allowed). Anonymous login occurs when the username \"anonymous\"",
+"  Whether anonymous logins are allowed. By default they are allowed (ON).",
+"  In that mode, anonymous login occurs when the username \"anonymous\"",
 "  or \"ftp\" is given, with any password (as with ftpd).",
 #endif /* OS2 */
+" ",
+"  AUTOMATIC logs each session in as \"anonymous\" without prompting for a",
+"  username or password.  Even in automatic mode, telnet authentication can",
+"  still log a user in by name.  If the anonymous login fails, IKSD falls",
+"  back to normal login.",
+" ",
+"  Set to OFF to disable anonymous logins entirely.",
+"  ",
+"  The --anonymous: command-line option has the same effect, with the default",
+"  represented as --anonymous:on.",
 " ",
 "SET IKS ANONYMOUS ROOT <directory>",
 "  Specifies a directory tree to which anonymous users are restricted after",

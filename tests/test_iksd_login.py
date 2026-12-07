@@ -119,7 +119,8 @@ def _iksd_conf_path(wermit_path):
 
 def _iksd_session(wermit_path, fakeshadow, tmp_path, client_cmds,
                   userfile_lines=None, initfile=None, home=None,
-                  client_setup="", login=None, client=None, alias=None):
+                  client_setup="", login=None, client=None, alias=None,
+                  iksd_args=(), ftp_home=None, syslog=None):
     """Run a client session against an IKSD and return the client result.
 
     The IKSD writes debug.log in tmp_path.  userfile_lines, when given,
@@ -129,7 +130,10 @@ def _iksd_session(wermit_path, fakeshadow, tmp_path, client_cmds,
     client_setup runs on the client before it connects.  login replaces
     the client's password exchange.  client, when given, replaces the
     wermit client.  It takes the port and returns the result.  alias is
-    a second name for the user.
+    a second name for the user.  iksd_args supplies extra IKSD
+    command-line arguments.  ftp_home, when given, is the home
+    directory of a fake "ftp" account for anonymous logins.  syslog,
+    when given, is a file that receives IKSD syslog messages.
     """
     if not _has_iksd(wermit_path):
         pytest.skip("build has no IKSD login through shadow or PAM")
@@ -141,6 +145,7 @@ def _iksd_session(wermit_path, fakeshadow, tmp_path, client_cmds,
         users = tmp_path / "users"
         users.write_text("".join(ln + "\n" for ln in userfile_lines))
         args.append("--userfile:" + str(users))
+    args.extend(iksd_args)
     env = dict(os.environ, LD_PRELOAD=fakeshadow, FAKESHADOW_USER=user,
                FAKESHADOW_PASS=PASSWORD,
                FAKESHADOW_HOME=str(tmp_path if home is None else home))
@@ -149,6 +154,10 @@ def _iksd_session(wermit_path, fakeshadow, tmp_path, client_cmds,
         env["FAKESHADOW_IKSDPATH"] = _iksd_conf_path(wermit_path)
     if alias is not None:
         env["FAKESHADOW_ALIAS"] = alias
+    if ftp_home is not None:
+        env["FAKESHADOW_FTP_HOME"] = str(ftp_home)
+    if syslog is not None:
+        env["FAKESHADOW_SYSLOG"] = str(syslog)
     if login is None:
         # A refused login prompts for Username: again.
         login = (f"input {kermit_wait()} Password:, output {PASSWORD}\\13, "
@@ -522,3 +531,198 @@ def test_iksd_reverse_dns_off(wermit_path, fakeshadow, tmp_path):
     assert not re.search(r"^ckgetpeer(?: cached)?\[", log, re.M), log
     assert re.search(r"^ikslogin clienthost\[127\.0\.0\.1\]", log,
                      re.M), log
+
+
+# The client sends USER anonymous through Telnet NEW-ENVIRON.  An IKSD
+# that allows anonymous login asks for an e-mail address.  An IKSD that
+# refuses anonymous login prompts for Username: again instead of asking
+# for a password.
+ANON_CLIENT_SETUP = "set telnet environment user anonymous, "
+ANON_LOGIN = (f"minput {kermit_wait()} Password: Username:, "
+              "if = \\v(minput) 1 output guest@example.com\\13, "
+              f"minput {kermit_wait()} IKSD> Username:, "
+              "if = \\v(minput) 1 echo LOGGEDIN")
+
+
+def _anon_session(wermit_path, fakeshadow, tmp_path, iksd_args=(),
+                  conf=None, userfile_lines=None,
+                  client_setup=ANON_CLIENT_SETUP, login=ANON_LOGIN,
+                  ftp_home_exists=True, syslog=None):
+    """Run an anonymous login and return (client result, debug log).
+
+    iksd_args supplies extra IKSD command-line arguments.  conf, when
+    given, provides the text of the IKSD configuration file.
+    userfile_lines lists lines for the forbidden-user file and defaults
+    to an empty file.  When ftp_home_exists is true, _anon_session()
+    creates the "ftp" home directory.  client_setup, login, and syslog
+    are passed to _iksd_session().
+    """
+    ftp_home = tmp_path / "ftp"
+    if ftp_home_exists:
+        ftp_home.mkdir()
+    initfile = None
+    if conf is not None:
+        initfile = tmp_path / "iksd.conf"
+        initfile.write_text(conf)
+    result = _iksd_session(
+        wermit_path, fakeshadow, tmp_path, "echo DONE",
+        userfile_lines=[] if userfile_lines is None else userfile_lines,
+        initfile=initfile, client_setup=client_setup, login=login,
+        iksd_args=iksd_args, ftp_home=ftp_home, syslog=syslog)
+    return result, _debug_log(tmp_path)
+
+
+@pytest.mark.parametrize("iksd_args,conf", [
+    ((), None),
+    (("--anonymous:on",), None),
+    ((), "set iks anonymous login on\n"),
+], ids=["default", "option", "conf"])
+def test_iksd_anonymous_on(wermit_path, fakeshadow, tmp_path, iksd_args,
+                           conf):
+    """Verify ANONYMOUS LOGIN ON accepts an anonymous login.
+
+    ON is the default.  The IKSD asks for an e-mail address and logs
+    the user in as a guest.
+    """
+    result, log = _anon_session(wermit_path, fakeshadow, tmp_path,
+                                iksd_args, conf)
+    assert "e-mail address" in result.stdout, result.stdout
+    assert "Anonymous login." in result.stdout, result.stdout
+    assert "LOGGEDIN" in result.stdout, result.stdout
+    assert "zvuser anonymous ckxanon=1" in log
+    assert "zvpass anon chroot/chdir OK" in log
+
+
+@pytest.mark.parametrize("iksd_args,conf", [
+    (("--anonymous:off",), None),
+    ((), "set iks anonymous login off\n"),
+], ids=["option", "conf"])
+def test_iksd_anonymous_off(wermit_path, fakeshadow, tmp_path, iksd_args,
+                            conf):
+    """Verify ANONYMOUS LOGIN OFF refuses an anonymous login.
+
+    zvuser() refuses the username.  The IKSD prompts for Username:
+    again instead of asking for an e-mail address.
+    """
+    result, log = _anon_session(wermit_path, fakeshadow, tmp_path,
+                                iksd_args, conf)
+    assert "e-mail address" not in result.stdout, result.stdout
+    assert "Access denied." in result.stdout, result.stdout
+    assert "LOGGEDIN" not in result.stdout, result.stdout
+    assert "zvuser anonymous ckxanon=0" in log
+
+
+def test_iksd_anonymous_bad_value(wermit_path, tmp_path):
+    """Verify --anonymous rejects a value other than a mode name."""
+    result = subprocess.run(
+        [wermit_path, "-H", "-Y", "--anonymous:bogus", "-C", "exit"],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        cwd=tmp_path, timeout=scaled(10))
+    assert result.returncode != 0, result
+
+
+@pytest.mark.parametrize("value,shown", [
+    ("off", "off"),
+    ("no", "off"),
+    ("on", "on"),
+    ("2", "on"),
+    ("auto", "automatic"),
+    ("automatic", "automatic"),
+])
+def test_iksd_anonymous_option_values(wermit_path, tmp_path, value,
+                                      shown):
+    """Verify each --anonymous value sets the mode SHOW reports.
+
+    A digit from 2 to 9 is ON.  "auto" abbreviates "automatic".
+    """
+    result = subprocess.run(
+        [wermit_path, "-H", "-Y", "--anonymous:" + value, "-C",
+         "set command more-prompting off, show extended-options, exit"],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        cwd=tmp_path, timeout=scaled(10))
+    assert result.returncode == 0, result
+    assert re.search(r"^ --anonymous:" + shown + "$", result.stdout,
+                     re.M), result.stdout
+
+
+# The client sends the user's name through Telnet NEW-ENVIRON.  An
+# automatic anonymous login shows neither prompt.
+AUTO_LOGIN = (f"minput {kermit_wait()} IKSD> Username: Password:, "
+              "if = \\v(minput) 1 echo LOGGEDIN")
+
+
+@pytest.mark.parametrize("iksd_args,conf", [
+    (("--anonymous:automatic",), None),
+    ((), "set iks anonymous login automatic\n"),
+], ids=["option", "conf"])
+def test_iksd_anonymous_automatic(wermit_path, fakeshadow, tmp_path,
+                                  iksd_args, conf):
+    """Verify ANONYMOUS LOGIN AUTOMATIC logs in with no prompt.
+
+    The IKSD logs the session in as anonymous even though the client
+    sent the user's name.
+    """
+    result, log = _anon_session(wermit_path, fakeshadow, tmp_path,
+                                iksd_args, conf, client_setup="",
+                                login=AUTO_LOGIN)
+    assert "LOGGEDIN" in result.stdout, result.stdout
+    assert "Anonymous login." in result.stdout, result.stdout
+    assert "Username:" not in result.stdout, result.stdout
+    assert "assword" not in result.stdout, result.stdout
+    assert "zvuser anonymous ckxanon=2" in log
+    assert "IKSD automatic anonymous login=1" in log
+
+
+def _has_syslog(wermit_path):
+    """Return True if this build writes syslog records."""
+    result = subprocess.run(
+        [wermit_path, "-H", "-Y", "-C",
+         "set command more-prompting off, show features, exit"],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        timeout=scaled(10))
+    assert result.returncode == 0, f"SHOW FEATURES failed: {result!r}"
+    return not re.search(r"\bNOSYSLOG\b", result.stdout)
+
+
+@pytest.mark.parametrize("userfile_lines,ftp_home_exists,reason", [
+    (["ftp"], True, "anonymous login forbidden by ftpusers file"),
+    ([], False, None),
+], ids=["ftpusers", "chroot"])
+def test_iksd_anonymous_automatic_fallback(wermit_path, fakeshadow,
+                                           tmp_path, userfile_lines,
+                                           ftp_home_exists, reason):
+    """Verify a failed automatic anonymous login falls back to a prompt.
+
+    The forbidden-user file refuses "ftp" in zvuser(), or the chroot to
+    a missing ftp home directory fails in zvpass().  The IKSD then asks
+    for the password of the user the client named.  The failed attempt
+    does not count against the three login tries.  The third password
+    still logs the user in.  A build with syslog support records the
+    failure.
+    """
+    user = getpass.getuser()
+    w = kermit_wait()
+    wrong = "wrong-" + PASSWORD
+    login = (f"input {w} Password:, output {wrong}\\13, "
+             f"input {w} Username:, output {user}\\13, "
+             f"input {w} Password:, output {wrong}\\13, "
+             f"input {w} Username:, output {user}\\13, "
+             f"input {w} Password:, output {PASSWORD}\\13, "
+             f"minput {w} IKSD> Username:, "
+             "if = \\v(minput) 1 echo LOGGEDIN")
+    syslog = tmp_path / "syslog"
+    result, log = _anon_session(
+        wermit_path, fakeshadow, tmp_path, ("--anonymous:automatic",),
+        userfile_lines=userfile_lines, client_setup="", login=login,
+        ftp_home_exists=ftp_home_exists, syslog=syslog)
+    assert "LOGGEDIN" in result.stdout, result.stdout
+    assert f"User {user} logged in." in result.stdout, result.stdout
+    assert "Anonymous login." not in result.stdout, result.stdout
+    assert "e-mail address" not in result.stdout, result.stdout
+    assert "IKSD automatic anonymous login=0" in log
+    if _has_syslog(wermit_path):
+        text = syslog.read_text()
+        assert re.search(r"^login: automatic anonymous login failed: \S",
+                         text, re.M), text
+        if reason is not None:
+            assert reason in text, text

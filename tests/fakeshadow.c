@@ -9,6 +9,17 @@
   FAKESHADOW_HOME.  FAKESHADOW_ALIAS, when set, is a second name for
   the same entry.  getpwnam() returns other entries unchanged.
 
+  FAKESHADOW_FTP_HOME, when set, provides an "ftp" account for anonymous
+  logins.  getpwnam("ftp") returns the user's entry with pw_name set to
+  "ftp" and pw_dir set to FAKESHADOW_FTP_HOME.  getspnam("ftp") returns
+  a locked entry.  chroot() changes to the named directory instead of
+  changing the root.  IKSD can then run an anonymous login without root
+  access.
+
+  FAKESHADOW_SYSLOG, when set, names a log file.  syslog() and
+  __syslog_chk() append each message to that file as one line instead of
+  sending the message to the system log.
+
   fopen() and fopen64() open FAKESHADOW_IKSDCONF, when set, in place of
   FAKESHADOW_IKSDPATH.  FAKESHADOW_IKSDPATH is the IKSD configuration
   file path built into wermit.  So a test can give an IKSD a
@@ -26,11 +37,14 @@
 */
 #define _GNU_SOURCE
 #include <dlfcn.h>
+#include <unistd.h>
 #include <pwd.h>
+#include <stdarg.h>
 #include <shadow.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <syslog.h>
 #include <crypt.h>
 #include <security/pam_appl.h>
 
@@ -76,6 +90,7 @@ getpwnam(const char *name)
     const char *user = getenv("FAKESHADOW_USER");
     const char *home = getenv("FAKESHADOW_HOME");
     const char *alias = getenv("FAKESHADOW_ALIAS");
+    const char *ftp_home = getenv("FAKESHADOW_FTP_HOME");
     struct passwd *p;
 
     if (!real)
@@ -83,6 +98,14 @@ getpwnam(const char *name)
                                                       "getpwnam");
     if (!real)
         return NULL;
+    if (name && user && ftp_home && strcmp(name, "ftp") == 0) {
+        if (!(p = real(user)))
+            return NULL;
+        pw = *p;
+        pw.pw_name = (char *)"ftp";
+        pw.pw_dir = (char *)ftp_home;
+        return &pw;
+    }
     if (name && user && home && alias && strcmp(name, alias) == 0) {
         if (!(p = real(user)))
             return NULL;
@@ -108,6 +131,18 @@ getspnam(const char *name)
     const char *alias = getenv("FAKESHADOW_ALIAS");
     char *hash;
 
+    if (name && getenv("FAKESHADOW_FTP_HOME") && strcmp(name, "ftp") == 0) {
+        memset(&sp, 0, sizeof(sp));
+        sp.sp_namp = (char *)name;
+        sp.sp_pwdp = (char *)"*";
+        sp.sp_lstchg = -1;
+        sp.sp_min = -1;
+        sp.sp_max = -1;
+        sp.sp_warn = -1;
+        sp.sp_inact = -1;
+        sp.sp_expire = -1;
+        return &sp;
+    }
     if (!name || !user || !pass)
         return NULL;
     if (strcmp(name, user) != 0 && (!alias || strcmp(name, alias) != 0))
@@ -125,6 +160,62 @@ getspnam(const char *name)
     sp.sp_inact = -1;
     sp.sp_expire = -1;
     return &sp;
+}
+
+int
+chroot(const char *path)
+{
+    static int (*real)(const char *);
+
+    if (getenv("FAKESHADOW_FTP_HOME"))
+        return chdir(path);
+    if (!real)
+        real = (int (*)(const char *))dlsym(RTLD_NEXT, "chroot");
+    return real ? real(path) : -1;
+}
+
+/* Write a formatted message to FAKESHADOW_SYSLOG or vsyslog(). */
+static void
+log_message(int pri, const char *fmt, va_list ap)
+{
+    static void (*real)(int, const char *, va_list);
+    const char *path = getenv("FAKESHADOW_SYSLOG");
+    FILE *f;
+
+    if (path) {
+        if ((f = fopen(path, "a")) != NULL) {
+            vfprintf(f, fmt, ap);
+            fputc('\n', f);
+            fclose(f);
+        }
+        return;
+    }
+    if (!real)
+        real = (void (*)(int, const char *, va_list))dlsym(RTLD_NEXT,
+                                                         "vsyslog");
+    if (real)
+        real(pri, fmt, ap);
+}
+
+void
+syslog(int pri, const char *fmt, ...)
+{
+    va_list ap;
+
+    va_start(ap, fmt);
+    log_message(pri, fmt, ap);
+    va_end(ap);
+}
+
+void
+__syslog_chk(int pri, int flag, const char *fmt, ...)
+{
+    va_list ap;
+
+    (void)flag;
+    va_start(ap, fmt);
+    log_message(pri, fmt, ap);
+    va_end(ap);
 }
 
 /* Return 1 if the PAM user is FAKESHADOW_USER. */

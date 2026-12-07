@@ -1947,6 +1947,34 @@ static struct keytab oktab[] = {
 };
 static int noktab = sizeof(oktab)/sizeof(struct keytab);
 
+#ifdef CK_LOGIN
+/*
+  Anonymous login modes.  anontab accepts each oktab entry with its
+  boolean meaning.  Digits 2 through 9 map to ANON_ON.
+*/
+static struct keytab anontab[] = {
+    { "0",         ANON_OFF,  CM_INV },
+    { "1",         ANON_ON,   CM_INV },
+    { "2",         ANON_ON,   CM_INV },
+    { "3",         ANON_ON,   CM_INV },
+    { "4",         ANON_ON,   CM_INV },
+    { "5",         ANON_ON,   CM_INV },
+    { "6",         ANON_ON,   CM_INV },
+    { "7",         ANON_ON,   CM_INV },
+    { "8",         ANON_ON,   CM_INV },
+    { "9",         ANON_ON,   CM_INV },
+    { "automatic", ANON_AUTO, 0 },
+    { "false",     ANON_OFF,  CM_INV },
+    { "no",        ANON_OFF,  CM_INV },
+    { "off",       ANON_OFF,  0 },
+    { "ok",        ANON_ON,   CM_INV },
+    { "on",        ANON_ON,   0 },
+    { "true",      ANON_ON,   CM_INV },
+    { "yes",       ANON_ON,   CM_INV }
+};
+static int nanontab = sizeof(anontab)/sizeof(struct keytab);
+#endif /* CK_LOGIN */
+
 #define XARGBUFL 32
 
 char * xopthlp[XA_MAX+1];               /* Extended option help */
@@ -1966,8 +1994,9 @@ inixopthlp() {
         switch (j) {
 #ifdef CK_LOGIN
           case XA_ANON:                 /* "--anonymous" */
-            xopthlp[j] = "--anonymous:{on,off} [IKSD only]";
-            xarghlp[j] = "Whether to allow anonymous IKSD logins";
+            xopthlp[j] = "--anonymous:{on,off,automatic} [IKSD only]";
+            xarghlp[j] =
+              "Anonymous IKSD logins: allow, refuse, or log in automatically";
             break;
 #ifdef UNIX
           case XA_PRIV:
@@ -2630,8 +2659,8 @@ doxarg(s,pre) char ** s; int pre;
 #endif /* CKWTMP */
 
 #ifndef NOIKSD
-      case XA_ANON:                     /* IKS: Anonymous login allowed */
-        y = lookup(oktab,p,noktab,&z);
+      case XA_ANON:                     /* IKS: Anonymous login mode */
+        y = lookup(anontab,p,nanontab,&z);
         if (y < 0) return(-1);
         ckxanon = y;
         /* printf("ckxanon=%d\n",ckxanon); */
@@ -3255,7 +3284,7 @@ setiks() {                              /* SET IKS */
         break;
 #endif /* OS2 */
       case IKS_ANLG:
-        if ((z = cmkey(oktab,noktab,"","no",xxstring)) < 0)
+        if ((z = cmkey(anontab,nanontab,"","no",xxstring)) < 0)
           return(z);
         if ((x = cmcfm()) < 0) return(x);
         if (iksdcf) return(success = 0);
