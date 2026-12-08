@@ -50,9 +50,9 @@ ZLIB_URL="https://github.com/madler/zlib/releases/download/\
 v$ZLIB_VERSION/zlib-$ZLIB_VERSION.tar.gz"
 ZLIB_SHA256=02dd159783677a749c04adbdd02b55b8a2bcc7e054f51b76b549199a916ad584
 
-OPENSSL_VERSION=3.5.9
+OPENSSL_VERSION=3.5.10
 OPENSSL_URL="https://www.openssl.org/source/openssl-$OPENSSL_VERSION.tar.gz"
-OPENSSL_SHA256=603f5602e2eef00d77fbd429d34dcd5822bb301757a1bc9cdb24c670f1eb859a
+OPENSSL_SHA256=809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03
 
 NCURSES_VERSION=6.6
 NCURSES_URL="https://ftp.gnu.org/gnu/ncurses/ncurses-$NCURSES_VERSION.tar.gz"
