@@ -374,7 +374,8 @@ struct stringint {                      /* String and (wide) integer */
 #define XA_NOCLOSE 48                   /* GUI Disable Close Window */
 #define XA_UNBUF 49                     /* UNIX unbuffered console */
 #define XA_NOLOCALE 50                  /* Don't access or use locale */
-#define XA_MAX  50                      /* Highest extended option number */
+#define XA_GREET 51                     /* --greeting */
+#define XA_MAX  51                      /* Highest extended option number */
 #endif /* NOCMDL */
 
 #ifndef NOICP

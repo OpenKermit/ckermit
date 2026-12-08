@@ -4,10 +4,38 @@
 
 NOT YET RELEASED
 
+- Added `SET IKS GREETING { DEFAULT, NONE, TEXT <text> }` and the
+  `--greeting:<text>` command-line option.  Requested by @johnsonjh in #62.
+
 - Added an automatic anonymous login mode to IKSD, which can be set with `SET
   IKS ANONYMOUS LOGIN AUTOMATIC` in iksd.conf, or `--anonymous:automatic` on the
   iksd command line.  This mode logs each session in as `anonymous` without
   prompting for a username or password.  Requested by @johnsonjh in #64.
+
+- Removed the undocumented `-7` command-line option.  `-7` enabled server-side
+  Telnet negotiation on standard input without the IKSD login and printed a
+  `C-Kermit ready` banner.  Comments in the source said "Undocumented...
+  (because it doesn't work)".  The option dates from C-Kermit 7.0.197 of 2000.
+
+- [7] Fixed IKSD sending `iksd.conf` output to the client before login.  For
+  instance, an error in `iksd.conf` caused IKSD to send a message quoting the
+  failing line to any connecting client.  On Unix, IKSD now writes `iksd.conf`
+  output to the debug log and, in builds with syslog support, to syslog.  Use
+  `SET IKS GREETING` to send text before login.  Commit d0f8b1da introduced the
+  bug in C-Kermit 7.0.197 of 2000.
+
+- [8] Fixed two errors in `HELP SET IKS`.  The `SET IKS XFERLOG` help named
+  `SET IKSD XFERFILE` instead of `SET IKS XFERFILE`.  The `SET IKS XFERFILE`
+  help said the command implies `SET IKS XFERFILE ON` instead of `SET IKS
+  XFERLOG ON`.  Commit c88d9b85 introduced both errors in C-Kermit 8.0.200
+  of 2001.
+
+- [8, 10] Fixed `SHOW IKS`, which printed `Nothing to show...` on every build
+  due to an ifdef typo.  There was also an underlying bug where it would
+  incorrectly report `<none>` for the banner and help files.  `doshow()` guarded
+  `SHOW IKS` with `#ifdef ISKD` instead of `#ifdef IKSD`.  Commit 644a775b
+  introduced the ifdef bug in C-Kermit 10.0 Beta.03 of 2022, while  commit
+  c88d9b85 introduced the banner/help files bug in C-Kermit 8.0.200 of 2001.
 
 - [9] Fixed the `linux` makefile target on systems with lockdev, such as Fedora
   and RHEL.  The target detected lockdev and compiled with `-DHAVE_LOCKDEV`, but

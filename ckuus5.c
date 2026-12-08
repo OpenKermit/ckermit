@@ -8327,7 +8327,7 @@ doshow(x) int x;
       }
 #endif /* STREAMING */
 
-#ifdef ISKD
+#ifdef IKSD
       case SHOIKS:
         return(sho_iks());
         break;
@@ -8375,8 +8375,8 @@ doshow(x) int x;
           extern char * wtmpfile;
 #endif /* CKWTMP */
 #ifdef CK_LOGIN
-          extern int ckxanon, xferlog, logintimo;
-          extern char * xferfile;
+          extern int ckxanon, xferlog, logintimo, iksgreet;
+          extern char * xferfile, * iksgrtxt;
 #ifdef UNIX
           extern int ckxpriv;
 #endif /* UNIX */
@@ -8425,6 +8425,8 @@ doshow(x) int x;
           printf(" --anonymous:%s\n",
                  ckxanon == ANON_AUTO ? "automatic" :
                  (ckxanon ? "on" : "off"));
+          printf(" --greeting:%s\n",
+                 !iksgreet ? "" : (iksgrtxt ? iksgrtxt : IKSGRDEF));
 #ifdef UNIX
           printf(" --privid:%d\n",ckxpriv);
 #endif /* UNIX */

@@ -10871,7 +10871,9 @@ static char * hsetiks[] = {
 "SET IKS BANNERFILE <filename>",
 "  The name of a file containing a message to be printed after the user logs",
 "  in, in place of the normal message (copyright notice, \"Type HELP or ? for",
-"  help\", etc).",
+"  help\", etc).  In an IKSD, only users who log in see this message.",
+"  SET IKS GREETING sets the message that every client sees on connecting,",
+"  before login.",
 " ",
 "SET IKS CDFILE <filelist>",
 "  When cdmessage is on, this is the name of the \"read me\" file to be shown."
@@ -10927,6 +10929,26 @@ static char * hsetiks[] = {
 "  accounts in Domains to which the local machine belongs.",
 #endif /* OS2 */
 " ",
+#ifdef CK_LOGIN
+"SET IKS GREETING { DEFAULT, NONE, TEXT <text> }",
+"  The message that the IKSD sends to each client on connecting, before the",
+"  login prompt.  Any client can read this message without logging in.",
+"  SET IKS BANNERFILE sets the message shown after login.",
+" ",
+"  TEXT sets the greeting to <text>.  DEFAULT sets the greeting to the",
+"  default text.  NONE sends no greeting.  When the client connects, the",
+"  IKSD expands backslash codes and variables in the greeting and sends at",
+"  most 1024 characters of the result.  Use \\13\\10 to end a line.  An",
+"  empty <text> sends nothing.  DEFAULT is the same as:",
+" ",
+"    SET IKS GREETING TEXT {\\13\\10Internet Kermit Service ready at -",
+"    \\fcvtdate(,4)\\13\\10\\v(herald)\\13\\10\\v(host)\\13\\10\\13\\10}",
+" ",
+"  SHOW IKS displays the greeting text.",
+" ",
+"  The --greeting:<text> command-line option has the same effect as TEXT.",
+" ",
+#endif /* CK_LOGIN */
 "SET IKS HELPFILE <filename>",
 "  Specifies the name of a file to be displayed if the user types HELP",
 "  (not followed by a specific command or topic), in place of the built-in",
@@ -10976,14 +10998,14 @@ static char * hsetiks[] = {
 "SET IKS XFERLOG { ON, OFF }",
 #ifdef UNIX
 "  Whether a file-transfer log should be kept.  Off by default.  If \"on\",",
-"  but no SET IKSD XFERFILE command is given, /var/log/iksd.log is used.",
+"  but no SET IKS XFERFILE command is given, /var/log/iksd.log is used.",
 #else
 "  Whether a file-transfer log should be kept.  Off by default.",
 #endif /* UNIX */
 " ",
 "SET IKS XFERFILE <filename>",
 "  Use this option to specify an iksd log file name.  If you include this",
-"  option, it implies SET IKS XFERFILE ON.",
+"  option, it implies SET IKS XFERLOG ON.",
 ""
 };
 #endif /* NOIKSD */
