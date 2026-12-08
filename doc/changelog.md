@@ -23,6 +23,8 @@ NOT YET RELEASED
   `KFLAGS=-DNOSYSLOG` to omit syslog support.  As before, wtmp logging is off
   unless the build defines `DOWTMP`.
 
+- Wrote help text for previously-undocumented settings.
+
 - [7] Fixed `--syslog:<number>` overflowing on a number above the maximum
   level..  A number above the maximum now selects the maximum, as the IKSD
   documentation states.  Commit d0f8b1da introduced the bug in C-Kermit 7.0.197
