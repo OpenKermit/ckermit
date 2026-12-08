@@ -10998,14 +10998,14 @@ static char * hsetiks[] = {
 "SET IKS XFERLOG { ON, OFF }",
 #ifdef UNIX
 "  Whether a file-transfer log should be kept.  Off by default.  If \"on\",",
-"  but no SET IKSD XFERFILE command is given, /var/log/iksd.log is used.",
+"  but no SET IKS XFERFILE command is given, /var/log/iksd.log is used.",
 #else
 "  Whether a file-transfer log should be kept.  Off by default.",
 #endif /* UNIX */
 " ",
 "SET IKS XFERFILE <filename>",
 "  Use this option to specify an iksd log file name.  If you include this",
-"  option, it implies SET IKS XFERFILE ON.",
+"  option, it implies SET IKS XFERLOG ON.",
 ""
 };
 #endif /* NOIKSD */

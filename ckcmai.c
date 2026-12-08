@@ -2043,6 +2043,89 @@ docmdline(threadinfo) VOID * threadinfo;
    return;
 }
 
+#ifdef IKSD
+#ifdef UNIX
+/*
+  iksd.conf runs before login.  Under inetd, descriptors 1 and 2 are the
+  client connection.  ikscfout() points both descriptors at a temporary
+  file while iksd.conf runs.  ikscfend() restores descriptors 1 and 2 and
+  copies each output line to the debug log and to syslog.  No iksd.conf
+  output reaches the client, including errors that quote configuration
+  lines.  If tmpfile() fails, iksd.conf output goes to /dev/null.
+*/
+static FILE * ikscffp = NULL;           /* iksd.conf output file */
+static int ikscflog = 0;                /* ikscffp holds output to log */
+static int ikscfsav[2] = { -1, -1 };    /* Saved descriptors 1 and 2 */
+
+static VOID
+ikscfout() {
+    int i;
+
+    fflush(stdout);
+    fflush(stderr);
+    ikscflog = 0;
+    if ((ikscffp = tmpfile())) {
+        ikscflog = 1;
+    } else {
+        debug(F101,"ikscfout tmpfile failed","",errno);
+        ikscffp = fopen("/dev/null","w");
+    }
+    if (!ikscffp) {
+        debug(F101,"ikscfout no output file","",errno);
+        return;
+    }
+    for (i = 0; i < 2; i++)
+      ikscfsav[i] = dup(i + 1);
+    if (ikscfsav[0] < 0 || ikscfsav[1] < 0 ||
+        dup2(fileno(ikscffp),1) < 0 || dup2(fileno(ikscffp),2) < 0) {
+        debug(F101,"ikscfout dup failed","",errno);
+        for (i = 0; i < 2; i++) {
+            if (ikscfsav[i] > -1) {
+                (VOID) dup2(ikscfsav[i],i + 1);
+                close(ikscfsav[i]);
+                ikscfsav[i] = -1;
+            }
+        }
+        fclose(ikscffp);
+        ikscffp = NULL;
+    }
+}
+
+static VOID
+ikscfend() {
+    char buf[256];
+    int i, n;
+
+    if (!ikscffp)
+      return;
+    fflush(stdout);
+    fflush(stderr);
+    for (i = 0; i < 2; i++) {
+        (VOID) dup2(ikscfsav[i],i + 1);
+        close(ikscfsav[i]);
+        ikscfsav[i] = -1;
+    }
+    if (ikscflog) {
+        rewind(ikscffp);
+        while (fgets(buf,sizeof(buf),ikscffp)) {
+            n = (int)strlen(buf);
+            while (n > 0 && (buf[n-1] == '\n' || buf[n-1] == '\r'))
+              buf[--n] = NUL;
+            if (n == 0)
+              continue;
+            debug(F110,"iksd.conf output",buf,0);
+#ifdef CKSYSLOG
+            if (ckxsyslog >= SYSLG_LI && ckxlogging)
+              cksyslog(SYSLG_LI, 0, "iksd.conf", buf, NULL);
+#endif /* CKSYSLOG */
+        }
+    }
+    fclose(ikscffp);
+    ikscffp = NULL;
+}
+#endif /* UNIX */
+#endif /* IKSD */
+
 #ifdef CK_ANSIC
 void ikslogin ( void )
 #else
@@ -3464,10 +3547,16 @@ MAINNAME( argc, argv ) int argc; char **argv;
 
 #ifdef IKSD
         if (inserver) {                 /* If IKSD */
+#ifdef UNIX
+            ikscfout();                 /* Keep c.f. output from client */
+#endif /* UNIX */
             doiksdinit();               /* Execute IKSD configuration file */
             while (tlevel > -1)
               parser(1);                /* (Ignore any file-xfer commands) */
             iksdcf = 1;                 /* IKSD c.f. has been processed */
+#ifdef UNIX
+            ikscfend();                 /* Log c.f. output */
+#endif /* UNIX */
         }
         if (!iklogopen) (VOID) doiklog(); /* Open Kermit-specific log */
 #endif /* IKSD */

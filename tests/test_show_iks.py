@@ -64,3 +64,23 @@ def test_show_iks_file_settings_unset(wermit_path, tmp_path, label):
     """Verify SHOW IKS reports <none> for an unset file."""
     out = _show_iks(wermit_path, tmp_path, "")
     assert "  %s:%s<none>\n" % (label, " " * (20 - len(label))) in out, out
+
+
+def test_help_set_iks_names_iks_commands(wermit_path, tmp_path):
+    """Verify HELP SET IKS names only SET IKS commands.
+
+    The command is SET IKS.  SET IKSD does not exist.
+    """
+    out = _show_iks(wermit_path, tmp_path, "", "help set iks")
+    assert "SET IKS XFERLOG" in out, out
+    assert "SET IKSD" not in out, out
+
+
+def test_help_set_iks_xferfile_matches_show(wermit_path, tmp_path):
+    """Verify HELP says SET IKS XFERFILE turns XFERLOG on, as SHOW does."""
+    log = tmp_path / "xfer.log"
+    log.write_text("")
+    out = _show_iks(wermit_path, tmp_path,
+                    "help set iks\nset iks xferfile %s\n" % log)
+    assert "it implies SET IKS XFERLOG ON." in out, out
+    assert "  Xferlog:             1\n" in out, out

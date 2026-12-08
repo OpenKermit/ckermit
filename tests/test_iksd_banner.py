@@ -76,15 +76,16 @@ def _read_banner(sock, deadline):
 def _iksd_greeting(argv, tmp_path, env=None):
     """Start an IKSD with argv on a socket and return its initial output.
 
-    Pass one end of a socket pair as stdin and stdout to emulate inetd.
-    Kill the IKSD process after reading the Username: prompt or reaching
-    the timeout.  When given, env adds extra environment variables.
+    Pass one end of a socket pair as stdin, stdout, and stderr to
+    emulate inetd.  Kill the IKSD process after reading the Username:
+    prompt or reaching the timeout.  When given, env adds extra
+    environment variables.
     """
     ours, theirs = socket.socketpair()
     proc = subprocess.Popen(
         argv + ["--dbfile=" + str(tmp_path / "iksd.db")],
         stdin=theirs.fileno(), stdout=theirs.fileno(),
-        stderr=subprocess.DEVNULL, close_fds=True, cwd=tmp_path,
+        stderr=theirs.fileno(), close_fds=True, cwd=tmp_path,
         env=dict(os.environ, HOME=str(tmp_path), **(env or {})))
     theirs.close()
     try:
@@ -394,24 +395,20 @@ def test_greeting_conf_variable(wermit_path, fakeshadow, tmp_path):
     assert text == b"<" + _host(wermit_path) + b">", text
 
 
-@pytest.mark.parametrize("conf,clean", [
-    ("set iks greeting text {X}\nset iks greeting default\n", True),
-    ("set iks greeting bogus\n", False),
-    ("set iks greeting\n", False),
+@pytest.mark.parametrize("conf", [
+    "set iks greeting text {X}\nset iks greeting default\n",
+    "set iks greeting bogus\n",
+    "set iks greeting\n",
 ], ids=["reset", "bad-keyword", "no-keyword"])
 def test_greeting_conf_default_banner(wermit_path, fakeshadow, tmp_path,
-                                      conf, clean):
-    """Verify DEFAULT or an invalid command keeps the built-in banner.
+                                      conf):
+    """Verify DEFAULT or an invalid command keeps the default greeting.
 
-    For an invalid iksd.conf command, the IKSD sends the error message
-    before the banner.  For a valid file, the IKSD sends only the banner.
+    The IKSD sends no error message for an invalid iksd.conf command.
     """
-    text = _strip_telnet(_iksd_greeting(
-        [wermit_path, "-A"], tmp_path,
-        _conf_env(wermit_path, fakeshadow, tmp_path, conf)))
-    assert BANNER in text, text
-    if clean:
-        assert text.startswith(b"\r\n" + BANNER), text
+    _assert_default_greeting(
+        wermit_path,
+        _greet(wermit_path, tmp_path, conf=conf, fakeshadow=fakeshadow))
 
 
 def _conf_env(wermit_path, fakeshadow, tmp_path, conf):
@@ -557,3 +554,109 @@ def test_greeting_help_template(wermit_path, fakeshadow, tmp_path):
         wermit_path,
         _greet(wermit_path, tmp_path, conf=HELP_TEMPLATE,
                fakeshadow=fakeshadow))
+
+
+SECRET = "s3cr3t-c0nf-w0rd"
+
+
+def _conf_session(wermit_path, fakeshadow, tmp_path, conf, syslog=None):
+    """Run an IKSD with -d and conf as iksd.conf.
+
+    Return the bytes received up to the Username: prompt and the text of
+    debug.log.  When given, syslog is a file path that receives syslog
+    records.
+    """
+    env = _conf_env(wermit_path, fakeshadow, tmp_path, conf)
+    if syslog is not None:
+        env["FAKESHADOW_SYSLOG"] = str(syslog)
+    data = _iksd_greeting([wermit_path, "-A", "-d"], tmp_path, env)
+    log = tmp_path / "debug.log"
+    return data, (log.read_text(errors="replace") if log.exists() else "")
+
+
+@pytest.mark.parametrize("conf", [
+    "set iks greeting bogus %s\n" % SECRET,
+    "set iks %s on\n" % SECRET,
+    "%s\n" % SECRET,
+    "echo %s\n" % SECRET,
+    "set iks cdfile\nfoo %s\n" % SECRET,
+], ids=["bad-value", "bad-keyword", "bad-command", "echo", "two-lines"])
+def test_conf_output_not_sent(wermit_path, fakeshadow, tmp_path, conf):
+    """Verify the IKSD sends no iksd.conf output to the client.
+
+    An error message quotes the failing iksd.conf line.  The client
+    receives neither error messages nor ECHO output.  The client still
+    receives the default greeting and the login prompt.
+    """
+    data, _ = _conf_session(wermit_path, fakeshadow, tmp_path, conf)
+    assert SECRET.encode() not in data, data
+    _assert_default_greeting(wermit_path, _greeting_text(data))
+
+
+@pytest.mark.parametrize("conf,expect", [
+    ("bogus-command\nset iks greeting text {AFTER}\n", b"AFTER"),
+    ("set iks greeting text {BEFORE}\nbogus-command\n", b"BEFORE"),
+], ids=["error-first", "error-last"])
+def test_conf_continues_after_error(wermit_path, fakeshadow, tmp_path, conf,
+                                    expect):
+    """Verify the IKSD applies the valid iksd.conf lines around an error."""
+    data, _ = _conf_session(wermit_path, fakeshadow, tmp_path, conf)
+    assert _greeting_text(data) == expect, data
+
+
+def test_conf_output_in_debug_log(wermit_path, fakeshadow, tmp_path):
+    """Verify the IKSD writes iksd.conf output to the debug log."""
+    _, log = _conf_session(wermit_path, fakeshadow, tmp_path,
+                           "%s\necho ECHO-%s\n" % (SECRET, SECRET))
+    lines = [ln for ln in log.splitlines() if "iksd.conf output" in ln]
+    assert any(SECRET in ln and "ECHO-" not in ln for ln in lines), log
+    assert any("ECHO-" + SECRET in ln for ln in lines), log
+
+
+def test_conf_output_in_syslog(wermit_path, fakeshadow, tmp_path):
+    """Verify the IKSD writes each iksd.conf output line to syslog."""
+    result = subprocess.run(
+        [wermit_path, "-H", "-Y", "-C",
+         "set command more-prompting off, show features, exit"],
+        capture_output=True, text=True, stdin=subprocess.DEVNULL,
+        timeout=scaled(10))
+    if re.search(r"\bNOSYSLOG\b", result.stdout):
+        pytest.skip("build has no syslog support")
+    syslog = tmp_path / "syslog"
+    _conf_session(wermit_path, fakeshadow, tmp_path,
+                  "%s\necho ECHO-%s\n" % (SECRET, SECRET), syslog=syslog)
+    lines = [ln for ln in syslog.read_text().splitlines()
+             if "iksd.conf: " in ln]
+    assert any(SECRET in ln and "ECHO-" not in ln for ln in lines), lines
+    assert any("iksd.conf: ECHO-" + SECRET in ln for ln in lines), lines
+
+
+def test_conf_large_output(wermit_path, fakeshadow, tmp_path):
+    """Verify large iksd.conf output does not block the IKSD.
+
+    The output exceeds a pipe buffer.  The client still receives the
+    default greeting and no iksd.conf output.
+    """
+    conf = ("for \\%%i 1 4000 1 { echo %s-\\%%i-%s }\n"
+            % (SECRET, "x" * 40))
+    data, _ = _conf_session(wermit_path, fakeshadow, tmp_path, conf)
+    assert SECRET.encode() not in data, data
+    _assert_default_greeting(wermit_path, _greeting_text(data))
+
+
+def test_conf_output_tmpfile_fails(wermit_path, fakeshadow, tmp_path):
+    """Verify iksd.conf output goes to /dev/null if tmpfile() fails.
+
+    The client receives no iksd.conf output.  The debug log records the
+    tmpfile() failure and no iksd.conf output.
+    """
+    env = _conf_env(wermit_path, fakeshadow, tmp_path,
+                    "%s\necho %s\nset iks greeting text {OK}\n"
+                    % (SECRET, SECRET))
+    env["FAKESHADOW_TMPFILE_FAIL"] = "1"
+    data = _iksd_greeting([wermit_path, "-A", "-d"], tmp_path, env)
+    log = (tmp_path / "debug.log").read_text(errors="replace")
+    assert SECRET.encode() not in data, data
+    assert _greeting_text(data) == b"OK", data
+    assert "ikscfout tmpfile failed" in log, log
+    assert "iksd.conf output" not in log, log
