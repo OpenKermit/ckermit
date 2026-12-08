@@ -75,18 +75,16 @@
 */
 #endif  /* BETATEST */
 
-/* Now that WTMP and Syslog are "deprecated" don't include them by default */
-
+/*
+  WTMP logging is off unless the build defines DOWTMP.  macOS deprecates
+  struct utmp and has no wtmp file.  Syslog logging is on unless the build
+  defines NOSYSLOG.
+*/
 #ifndef DOWTMP                          /* Unless explicitly requested */
 #ifndef NOWTMP                          /* No more WTMP logging */
 #define NOWTMP
 #endif  /* NOWTMP */
 #endif  /* DOWTMP */
-#ifndef DOSYSLOG                        /* Unless explicitly requested */
-#ifndef NOSYSLOG                        /* No more syslog */
-#define NOSYSLOG
-#endif  /* NOSYSLOG */
-#endif  /* DOSYSLOG */
 /*
    14 Sep 2022 - TYPE command's new /INTERPRET switch enabled by default
    except in Windows where it doesn't work because of character-set issues.

@@ -25,9 +25,6 @@
   file path built into wermit.  So a test can give an IKSD a
   configuration file.
 
-  tmpfile() and tmpfile64() return NULL with errno set to EMFILE when
-  FAKESHADOW_TMPFILE_FAIL is set.
-
   getspnam() returns an entry for that user, or for FAKESHADOW_ALIAS,
   that holds crypt(FAKESHADOW_PASS) with a fixed SHA-512 salt.  It
   returns NULL for any other name.
@@ -40,7 +37,6 @@
 */
 #define _GNU_SOURCE
 #include <dlfcn.h>
-#include <errno.h>
 #include <unistd.h>
 #include <pwd.h>
 #include <stdarg.h>
@@ -84,32 +80,6 @@ fopen64(const char *path, const char *mode)
         real = (FILE *(*)(const char *, const char *))dlsym(RTLD_NEXT,
                                                             "fopen64");
     return real ? real(conf_path(path), mode) : NULL;
-}
-
-/* Call the real function named by name, or fail with EMFILE. */
-static FILE *
-tmpfile_named(const char *name)
-{
-    FILE *(*real)(void);
-
-    if (getenv("FAKESHADOW_TMPFILE_FAIL")) {
-        errno = EMFILE;
-        return NULL;
-    }
-    real = (FILE *(*)(void))dlsym(RTLD_NEXT, name);
-    return real ? real() : NULL;
-}
-
-FILE *
-tmpfile(void)
-{
-    return tmpfile_named("tmpfile");
-}
-
-FILE *
-tmpfile64(void)
-{
-    return tmpfile_named("tmpfile64");
 }
 
 struct passwd *
