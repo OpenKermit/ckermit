@@ -3655,9 +3655,6 @@ extern char *line, *tmpbuf;             /* Character buffers for anything */
 #endif /* PATTERNS */
             break;
 
-          case '7':
-            break;
-
 #ifdef IKSD
           case 'A': {                   /* Internet server */
               /* Already done in prescan() */

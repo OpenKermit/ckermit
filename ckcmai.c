@@ -2245,15 +2245,13 @@ VOID ikslogin (  )
 #endif /* CK_AUTHENTICATION */
 #endif /* CK_LOGIN */
 
-#ifdef IKSD
-        if (inserver)
-          printf("\r\nInternet Kermit Service ready at %s%s\r\n",s,versio);
-        else
-#endif /* IKSD */
-          printf("\r\nC-Kermit ready at %s%s\r\n",s,versio);
-        if (*myhost)
-          printf("%s\r\n", myhost);
-        printf("\r\n");
+        if (inserver) {
+            printf("\r\nInternet Kermit Service ready at %s%s\r\n",
+                   s,versio);
+            if (*myhost)
+              printf("%s\r\n", myhost);
+            printf("\r\n");
+        }
     }
 #ifdef CK_LOGIN
 #ifdef IKSD

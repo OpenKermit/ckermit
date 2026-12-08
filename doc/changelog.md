@@ -9,6 +9,11 @@ NOT YET RELEASED
   iksd command line.  This mode logs each session in as `anonymous` without
   prompting for a username or password.  Requested by @johnsonjh in #64.
 
+- Removed the undocumented `-7` command-line option.  `-7` enabled server-side
+  Telnet negotiation on standard input without the IKSD login and printed a
+  `C-Kermit ready` banner.  Comments in the source said "Undocumented...
+  (because it doesn't work)".  The option dates from C-Kermit 7.0.197 of 2000.
+
 - [9] Fixed the `linux` makefile target on systems with lockdev, such as Fedora
   and RHEL.  The target detected lockdev and compiled with `-DHAVE_LOCKDEV`, but
   passed `-DHAVE_LOCKDEV` to the linker instead of `-llockdev`.  This, of

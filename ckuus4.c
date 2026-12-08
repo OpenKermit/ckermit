@@ -1893,9 +1893,6 @@ prescan(dummy) int dummy;
                     break;
 #endif /* NOICP */
 
-                  case '7':             /* Undocumented... */
-                    sstelnet = 1;       /* (because it doesn't work) */
-                    break;
 #ifdef IKSD
                   case 'A': {
                       char * p;
