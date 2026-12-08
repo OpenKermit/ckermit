@@ -993,6 +993,10 @@ all: $(ALL)
 test:
 	python3 -m pytest $(PYTEST_ARGS)
 
+# Headers that every unit test compiles against.  A change to them,
+# such as a default feature in ckcdeb.h, rebuilds the unit tests.
+UNIT_HDRS = ckcdeb.h ckcsym.h ckcker.h
+
 # Run C unit tests
 #
 # CFLAGS is not available here: it only exists as a command-line override
@@ -1075,12 +1079,13 @@ UNIT_PIC_CMD = echo __powerpc__ __powerpc64__ | \
 UNIT_GC_CFLAGS = -ffunction-sections -fdata-sections -fno-jump-tables \
 	`$(UNIT_PIC_CMD)`
 
-tests/unit/bin/test_lib: tests/unit/test_lib.c ckclib.$(EXT)
+tests/unit/bin/test_lib: tests/unit/test_lib.c ckclib.$(EXT) $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	$(CC) $(CFLAGS) -I. tests/unit/test_lib.c ckclib.$(EXT) -o $@ $$CHECKLIBS
 
-tests/unit/bin/test_strings: tests/unit/test_strings.c ckclib.$(EXT)
+tests/unit/bin/test_strings: tests/unit/test_strings.c ckclib.$(EXT) \
+  $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	$(CC) $(CFLAGS) -I. tests/unit/test_strings.c ckclib.$(EXT) -o $@ $$CHECKLIBS
@@ -1103,7 +1108,8 @@ tests/unit/bin/test_strings: tests/unit/test_strings.c ckclib.$(EXT)
 # be pruned by --gc-sections and it drags in its own undefined
 # references.  Recompiling ckclib.c
 # here the same way as ckcnet.c avoids needing those stubs.
-tests/unit/bin/test_net: tests/unit/test_net.c ckcnet.c ckcnet.h ckclib.c
+tests/unit/bin/test_net: tests/unit/test_net.c ckcnet.c ckcnet.h ckclib.c \
+  $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \
@@ -1122,7 +1128,8 @@ tests/unit/bin/test_net: tests/unit/test_net.c ckcnet.c ckcnet.h ckclib.c
 # test_hostaddr exercises ck_hostaddr() in ckcnet.c. Uses
 # -ffunction-sections, -fdata-sections, and --gc-sections like
 # test_net to discard unneeded ckcnet.c symbols.
-tests/unit/bin/test_hostaddr: tests/unit/test_hostaddr.c ckcnet.c ckcnet.h
+tests/unit/bin/test_hostaddr: tests/unit/test_hostaddr.c ckcnet.c ckcnet.h \
+  $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \
@@ -1140,7 +1147,8 @@ tests/unit/bin/test_hostaddr: tests/unit/test_hostaddr.c ckcnet.c ckcnet.h
 # ckctel.c.  Only builds with NOTOMACROS use these functions, so
 # ckctel.c is compiled here with -DNOTOMACROS.  Uses --gc-sections like
 # test_net.
-tests/unit/bin/test_telopt: tests/unit/test_telopt.c ckctel.c ckctel.h
+tests/unit/bin/test_telopt: tests/unit/test_telopt.c ckctel.c ckctel.h \
+  $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \
@@ -1156,7 +1164,8 @@ tests/unit/bin/test_telopt: tests/unit/test_telopt.c ckctel.c ckctel.h
 # test_mpsafe exercises mpsafe(), which lives in ckcpro.c. Same
 # -ffunction-sections and -fdata-sections plus
 # --gc-sections approach as test_net, and for the same reason.
-tests/unit/bin/test_mpsafe: tests/unit/test_mpsafe.c ckcpro.c ckcfnp.h
+tests/unit/bin/test_mpsafe: tests/unit/test_mpsafe.c ckcpro.c ckcfnp.h \
+  $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \
@@ -1169,7 +1178,8 @@ tests/unit/bin/test_mpsafe: tests/unit/test_mpsafe.c ckcpro.c ckcfnp.h
 		tests/unit/test_mpsafe.c tests/unit/bin/ckcpro_test.$(EXT) \
 		-o $@ $$GCSECTIONS $$CHECKLIBS
 
-tests/unit/bin/test_zfnqfp: tests/unit/test_zfnqfp.c ckufio.c ckclib.c ckcfnp.h
+tests/unit/bin/test_zfnqfp: tests/unit/test_zfnqfp.c ckufio.c ckclib.c ckcfnp.h \
+  $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \
@@ -1188,7 +1198,7 @@ tests/unit/bin/test_zfnqfp: tests/unit/test_zfnqfp.c ckufio.c ckclib.c ckcfnp.h
 # test_zstrdt exercises zstrdt() and zlocaltime() in ckufio.c with
 # the same stubs and --gc-sections approach as test_zfnqfp.
 tests/unit/bin/test_zstrdt: tests/unit/test_zstrdt.c ckufio.c ckclib.c \
-		ckcfnp.h
+		ckcfnp.h $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \
@@ -1205,7 +1215,7 @@ tests/unit/bin/test_zstrdt: tests/unit/test_zstrdt.c ckufio.c ckclib.c \
 		-o $@ $$GCSECTIONS $$CHECKLIBS
 # test_deadline exercises the ck_deadline functions in ckutio.c
 # with the same --gc-sections approach as test_zfnqfp.
-tests/unit/bin/test_deadline: tests/unit/test_deadline.c ckutio.c
+tests/unit/bin/test_deadline: tests/unit/test_deadline.c ckutio.c $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \
@@ -1218,7 +1228,8 @@ tests/unit/bin/test_deadline: tests/unit/test_deadline.c ckutio.c
 		tests/unit/test_deadline.c \
 		tests/unit/bin/ckutio_deadline.$(EXT) \
 		-o $@ $$GCSECTIONS $$CHECKLIBS
-tests/unit/bin/test_hasdotdot: tests/unit/test_hasdotdot.c ckcfns.c ckcfnp.h
+tests/unit/bin/test_hasdotdot: tests/unit/test_hasdotdot.c ckcfns.c ckcfnp.h \
+  $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \
@@ -1231,7 +1242,8 @@ tests/unit/bin/test_hasdotdot: tests/unit/test_hasdotdot.c ckcfns.c ckcfnp.h
 		tests/unit/test_hasdotdot.c tests/unit/bin/ckcfns_test.$(EXT) \
 		-o $@ $$GCSECTIONS $$CHECKLIBS
 
-tests/unit/bin/test_rq_confirm: tests/unit/test_rq_confirm.c ckcfns.c ckcfnp.h
+tests/unit/bin/test_rq_confirm: tests/unit/test_rq_confirm.c ckcfns.c ckcfnp.h \
+  $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \
@@ -1246,7 +1258,7 @@ tests/unit/bin/test_rq_confirm: tests/unit/test_rq_confirm.c ckcfns.c ckcfnp.h
 		-o $@ $$GCSECTIONS $$CHECKLIBS
 
 tests/unit/bin/test_fnsplit: tests/unit/test_fnsplit.c ckuusx.c ckucmd.c \
-  ckclib.c ckcfnp.h
+  ckclib.c ckcfnp.h $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \
@@ -1270,7 +1282,7 @@ tests/unit/bin/test_fnsplit: tests/unit/test_fnsplit.c ckuusx.c ckucmd.c \
 # stubs the file and time functions that ckuusx.c's dodebug() calls.
 
 tests/unit/bin/test_slotstate: tests/unit/test_slotstate.c ckuusx.c \
-  ckucmd.c ckclib.c ckcfnp.h
+  ckucmd.c ckclib.c ckcfnp.h $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \
@@ -1297,7 +1309,7 @@ tests/unit/bin/test_slotstate: tests/unit/test_slotstate.c ckuusx.c \
 # fpformat() also calls pow()/log10(), so need -lm
 
 tests/unit/bin/test_fpformat: tests/unit/test_fpformat.c ckuus4.c \
-  ckclib.c ckcfnp.h
+  ckclib.c ckcfnp.h $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \
@@ -1315,7 +1327,7 @@ tests/unit/bin/test_fpformat: tests/unit/test_fpformat.c ckuus4.c \
 		-o $@ $$GCSECTIONS $$CHECKLIBS -lm
 
 tests/unit/bin/test_shuffledate: tests/unit/test_shuffledate.c \
-  ckucmd.c ckuus4.c ckclib.c ckcfnp.h
+  ckucmd.c ckuus4.c ckclib.c ckcfnp.h $(UNIT_HDRS)
 	@mkdir -p tests/unit/bin
 	CHECKLIBS=`$(CHECK_LIBS_CMD)`; \
 	case `uname -s` in \

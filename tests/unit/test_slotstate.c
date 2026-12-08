@@ -26,6 +26,12 @@ int zsout(int n, const char * s) { return 0; }
 int zsoutl(int n, const char * s) { return 0; }
 int zclose(int n) { return 0; }
 char * ckdate(void) { return "20260101 00:00:00"; }
+int ckxsyslog = 0;
+int ckxlogging = 0;
+#ifdef CKSYSLOG
+VOID cksyslog(int n, int m, const char * s1, const char * s2,
+              const char * s3) { }
+#endif /* CKSYSLOG */
 
 extern char dbrec[];
 extern char * dbfile;
