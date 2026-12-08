@@ -1152,6 +1152,8 @@ char myhost[MYHOSTL];                   /* Local host name */
 int network = 0;                        /* Network vs serial connection */
 int inserver = 0;                       /* Running as an Internet server */
 int isguest = 0;                        /* User is anonymous */
+int iksgreet = 1;                       /* Send the IKSD greeting */
+char * iksgrtxt = NULL;                 /* Greeting text or NULL, unexpanded */
 char * clienthost = NULL;               /* Peer host name or address */
 int tcp_incoming = 0;                   /* Incoming TCP connection? */
 
@@ -2245,13 +2247,26 @@ VOID ikslogin (  )
 #endif /* CK_AUTHENTICATION */
 #endif /* CK_LOGIN */
 
-        if (inserver) {
-            printf("\r\nInternet Kermit Service ready at %s%s\r\n",
-                   s,versio);
-            if (*myhost)
-              printf("%s\r\n", myhost);
-            printf("\r\n");
+#ifdef IKSD
+/*
+  SET IKS GREETING NONE sets iksgreet to 0.  Otherwise expand iksgrtxt
+  once, or IKSGRDEF if iksgrtxt is NULL.  Send at most IKSGRBUFL bytes of
+  the result.  ckxprintf() at most doubles the output length.  At most
+  2 * IKSGRBUFL bytes go into the ckxprintf() buffer.  An IKSD build
+  always has zzstring().
+*/
+        if (inserver && iksgreet) {
+            char grbuf[IKSGRBUFL+1];
+            char * gp = grbuf;
+            int gn = IKSGRBUFL;
+
+            memset(grbuf,0,sizeof(grbuf));
+            if (zzstring(iksgrtxt ? iksgrtxt : IKSGRDEF,&gp,&gn) < 0)
+              debug(F111,"ikslogin greeting zzstring failed",grbuf,gn);
+            grbuf[IKSGRBUFL] = NUL;
+            printf("%s",grbuf);
         }
+#endif /* IKSD */
     }
 #ifdef CK_LOGIN
 #ifdef IKSD

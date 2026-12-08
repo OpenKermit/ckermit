@@ -4,6 +4,9 @@
 
 NOT YET RELEASED
 
+- Added `SET IKS GREETING { DEFAULT, NONE, TEXT <text> }` and the
+  `--greeting:<text>` command-line option.  Requested by @johnsonjh in #62.
+
 - [8, 10] Fixed `SHOW IKS`, which printed `Nothing to show...` on every build
   due to an ifdef typo.  There was also an underlying bug where it would
   incorrectly report `<none>` for the banner and help files.  `doshow()` guarded

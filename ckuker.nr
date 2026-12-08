@@ -388,7 +388,8 @@ separated from the option word by a colon (:). Extended options include:
 
 .TP
  \-\-bannerfile:filename
-File to display upon startup or IKSD login.
+File to display upon startup or after IKSD login.
+\-\-greeting sets the message sent before IKSD login.
 .TP
  \-\-cdfile:filename
 File to be sent for display to the client when
@@ -397,6 +398,14 @@ the changed\(hyto directory).
 .TP
  \-\-cdmessage:{on,off}
 Enable/disable the server CD message feature.
+.TP
+ \-\-greeting:text
+Text that IKSD sends to each client on connecting, before login,
+instead of the "Internet Kermit Service ready" banner.
+IKSD expands backslash codes and variables in the text.
+An empty argument sends nothing.
+\-\-bannerfile sets the message shown after login.
+See HELP SET IKS for SET IKS GREETING.
 .TP
  \-\-help
 Prints usage message for extended options.

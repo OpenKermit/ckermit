@@ -1800,6 +1800,9 @@ struct keytab xargtab[] = {
     { "ftp",         XA_FTP,  CM_ARG },
 #endif /* NEWFTP */
 #endif /* COMMENT */
+#ifdef CK_LOGIN
+    { "greeting",    XA_GREET, CM_ARG|CM_PRE },
+#endif /* CK_LOGIN */
 #ifndef NOLOCAL
 #ifdef OS2
     { "height",      XA_ROWS, CM_ARG|CM_PRE },
@@ -2007,8 +2010,16 @@ inixopthlp() {
 #endif /* CK_LOGIN */
           case XA_BAFI:                 /* "--bannerfile" */
             xopthlp[j] = "--bannerfile:<filename>";
-            xarghlp[j] = "File to display upon startup or IKSD login";
+            xarghlp[j] =
+              "File shown at startup or after IKSD login (see --greeting)";
             break;
+#ifdef CK_LOGIN
+          case XA_GREET:                /* "--greeting" */
+            xopthlp[j] = "--greeting:<text> [IKSD only]";
+            xarghlp[j] =
+              "Text sent before IKSD login (see --bannerfile)";
+            break;
+#endif /* CK_LOGIN */
           case XA_CDFI:                 /* "--cdfile" */
             xopthlp[j] = "--cdfile:<filename>";
             xarghlp[j] = "File to display when server changes directory";
@@ -2531,7 +2542,8 @@ doxarg(s,pre) char ** s; int pre;
 {
 #ifdef IKSD
 #ifdef CK_LOGIN
-    extern int ckxsyslog, ckxwtmp, ckxanon;
+    extern int ckxsyslog, ckxwtmp, ckxanon, iksgreet;
+    extern char * iksgrtxt;
 #ifdef UNIX
     extern int ckxpriv;
 #endif /* UNIX */
@@ -2659,6 +2671,11 @@ doxarg(s,pre) char ** s; int pre;
 #endif /* CKWTMP */
 
 #ifndef NOIKSD
+      case XA_GREET:                    /* IKS: Greeting before login */
+        makestr(&iksgrtxt,p);           /* ikslogin() expands iksgrtxt */
+        iksgreet = 1;
+        break;
+
       case XA_ANON:                     /* IKS: Anonymous login mode */
         y = lookup(anontab,p,nanontab,&z);
         if (y < 0) return(-1);
@@ -2751,7 +2768,7 @@ doxarg(s,pre) char ** s; int pre;
         /* printf("xferfile=%s\n",xferfile); */
         break;
 
-      case XA_BAFI:                     /* IKS: banner (greeting) file */
+      case XA_BAFI:                     /* IKS: file shown after login */
         if (!isabsolute(p))
           if (zfnqfp(p,CKMAXPATH,tmpbuf))
             p = tmpbuf;
@@ -3122,6 +3139,7 @@ doxarg(s,pre) char ** s; int pre;
 #define IKS_ACCT 21
 #define IKS_NTDOM 22
 #define IKS_SYSL 23
+#define IKS_GREET 24
 
 #ifdef CK_LOGIN
 static struct keytab iksantab[] = {
@@ -3140,6 +3158,13 @@ static struct keytab iksantab[] = {
     { "", 0, 0 }
 };
 static int niksantab = sizeof(iksantab) / sizeof(struct keytab) - 1;
+
+static struct keytab iksgrtab[] = {     /* SET IKS GREETING modes */
+    { "default",     IKSGR_DEF,  0 },
+    { "none",        IKSGR_NONE, 0 },
+    { "text",        IKSGR_TEXT, 0 }
+};
+static int niksgrtab = sizeof(iksgrtab) / sizeof(struct keytab);
 #endif /* CK_LOGIN */
 
 static struct keytab ikstab[] = {
@@ -3158,6 +3183,9 @@ static struct keytab ikstab[] = {
 #ifdef NT
     { "default-domain", IKS_NTDOM, 0 },
 #endif /* NT */
+#endif /* CK_LOGIN */
+#ifdef CK_LOGIN
+    { "greeting",    IKS_GREET, 0 },
 #endif /* CK_LOGIN */
 #ifndef NOHELP
     { "helpfile",    IKS_HEFI, 0 },
@@ -3194,7 +3222,8 @@ int
 setiks() {                              /* SET IKS */
 #ifdef IKSDCONF
 #ifdef CK_LOGIN
-    extern int ckxsyslog, ckxwtmp, ckxanon;
+    extern int ckxsyslog, ckxwtmp, ckxanon, iksgreet;
+    extern char * iksgrtxt;
 #ifdef UNIX
     extern int ckxpriv;
 #endif /* UNIX */
@@ -3293,6 +3322,20 @@ setiks() {                              /* SET IKS */
         if (ckxanon && !anonacct)
           makestr(&anonacct,"GUEST");
 #endif /* OS2 */
+        break;
+      case IKS_GREET:                   /* Greeting before login */
+        if ((z = cmkey(iksgrtab,niksgrtab,"","",xxstring)) < 0)
+          return(z);
+        if (z == IKSGR_TEXT) {
+            /* Read greeting text unexpanded.  ikslogin() expands iksgrtxt. */
+            if ((x = cmtxt("Greeting text","",&s,NULL)) < 0)
+              return(x);
+            s = brstrip(s);
+        } else if ((x = cmcfm()) < 0)
+          return(x);
+        if (iksdcf) return(success = 0);
+        makestr(&iksgrtxt,z == IKSGR_TEXT ? s : NULL); /* NULL: IKSGRDEF */
+        iksgreet = (z != IKSGR_NONE);
         break;
 #endif /* CK_LOGIN */
       case IKS_BAFI:

@@ -14771,7 +14771,8 @@ int
 sho_iks() {
 #ifdef IKSDCONF
 #ifdef CK_LOGIN
-    extern int ckxsyslog, ckxwtmp, ckxanon;
+    extern int ckxsyslog, ckxwtmp, ckxanon, iksgreet;
+    extern char * iksgrtxt;
 #ifdef UNIX
     extern int ckxpriv;
 #endif /* UNIX */
@@ -14832,6 +14833,12 @@ sho_iks() {
 #ifdef NT
     printf("  Default-domain:      %s\r\n",iks_domain?iks_domain:".");
 #endif /* NT */
+    /* Show at most IKSGRBUFL bytes to fit the ckxprintf() buffer */
+    if (iksgreet)
+      printf("  Greeting:            {%.*s}\r\n",
+             IKSGRBUFL,iksgrtxt ? iksgrtxt : IKSGRDEF);
+    else
+      printf("  Greeting:            none\r\n");
 #endif /* CK_LOGIN */
     printf("  Helpfile:            %s\r\n",helpfile?helpfile:"<none>");
     printf("  Initfile:            %s\r\n",kermrc?kermrc:"<none>");

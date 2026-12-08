@@ -1547,6 +1547,16 @@ extern int errno;                       /* fdc 1 November 2022 */
 #define ANON_ON   1                     /* Allow anonymous logins */
 #define ANON_AUTO 2                     /* Log in as anonymous, no prompt */
 
+/* SET IKS GREETING keywords */
+#define IKSGR_DEF  0                    /* Default greeting text */
+#define IKSGR_NONE 1                    /* No greeting */
+#define IKSGR_TEXT 2                    /* Greeting text follows */
+#define IKSGRBUFL  1024                 /* Longest expanded greeting */
+/* Greeting text used when iksgrtxt is NULL */
+#define IKSGRDEF \
+  "\\13\\10Internet Kermit Service ready at \\fcvtdate(,4)" \
+  "\\13\\10\\v(herald)\\13\\10\\v(host)\\13\\10\\13\\10"
+
 #ifdef IKSD                             /* IKSD options... */
 #ifndef IKSDCONF                        /* IKSD configuration file */
 #ifdef UNIX
