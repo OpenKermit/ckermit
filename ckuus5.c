@@ -8327,7 +8327,7 @@ doshow(x) int x;
       }
 #endif /* STREAMING */
 
-#ifdef ISKD
+#ifdef IKSD
       case SHOIKS:
         return(sho_iks());
         break;

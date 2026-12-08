@@ -14798,8 +14798,7 @@ sho_iks() {
 #endif /* CK_LOGIN */
     extern int srvcdmsg, success, iksdcf, noinit, arg_x;
     extern char * cdmsgfile[], * cdmsgstr, *kermrc;
-    char * bannerfile = NULL;
-    char * helpfile = NULL;
+    extern char * bannerfile, * helpfile;
     extern int xferlog;
     extern char * xferfile;
     int i;

@@ -4,6 +4,13 @@
 
 NOT YET RELEASED
 
+- [8, 10] Fixed `SHOW IKS`, which printed `Nothing to show...` on every build
+  due to an ifdef typo.  There was also an underlying bug where it would
+  incorrectly report `<none>` for the banner and help files.  `doshow()` guarded
+  `SHOW IKS` with `#ifdef ISKD` instead of `#ifdef IKSD`.  Commit 644a775b
+  introduced the ifdef bug in C-Kermit 10.0 Beta.03 of 2022, while  commit
+  c88d9b85 introduced the banner/help files bug in C-Kermit 8.0.200 of 2001.
+
 - Added an automatic anonymous login mode to IKSD, which can be set with `SET
   IKS ANONYMOUS LOGIN AUTOMATIC` in iksd.conf, or `--anonymous:automatic` on the
   iksd command line.  This mode logs each session in as `anonymous` without
