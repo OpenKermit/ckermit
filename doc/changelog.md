@@ -17,6 +17,21 @@ NOT YET RELEASED
   `C-Kermit ready` banner.  Comments in the source said "Undocumented...
   (because it doesn't work)".  The option dates from C-Kermit 7.0.197 of 2000.
 
+- Syslog support is included by default again.  C-Kermit 10.0 Beta.07 disabled
+  it by default because macOS was said to deprecate syslog.  However, macOS
+  still provides `syslog()` without a deprecation marker.  Build with
+  `KFLAGS=-DNOSYSLOG` to omit syslog support.  As before, wtmp logging is off
+  unless the build defines `DOWTMP`.
+
+- [7] Fixed `--syslog:<number>` overflowing on a number above the maximum
+  level..  A number above the maximum now selects the maximum, as the IKSD
+  documentation states.  Commit d0f8b1da introduced the bug in C-Kermit 7.0.197
+  of 2000.
+
+- [8] Fixed `SET IKS SYSLOG` in iksd.conf.  Both `ON` and `OFF` had been
+  incorrectly seting the syslog level to 23 instead of the default level or 0.
+  Commit c88d9b85 introduced the bug in C-Kermit 8.0.200 of 2001.
+
 - [7] Fixed IKSD sending `iksd.conf` output to the client before login.  For
   instance, an error in `iksd.conf` caused IKSD to send a message quoting the
   failing line to any connecting client.  On Unix, IKSD now writes `iksd.conf`

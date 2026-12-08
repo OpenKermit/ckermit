@@ -1131,8 +1131,12 @@ logwtmp(line, name, host) char *line, *name, *host;
     s1, s2, s3: strings.
 */
 VOID
-cksyslog(n, m, s1, s2, s3)
-    int n, m; const char * s1, * s2, * s3; {
+#ifdef CK_ANSIC
+cksyslog(int n, int m, const char * s1, const char * s2, const char * s3)
+#else
+cksyslog(n, m, s1, s2, s3) int n, m; const char * s1, * s2, * s3;
+#endif /* CK_ANSIC */
+/* cksyslog */ {
     int level;
 
     if (!ckxlogging)                    /* syslogging */

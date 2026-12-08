@@ -2072,7 +2072,7 @@ inixopthlp() {
 #ifdef CKSYSLOG
           case XA_SYSL:                 /* "--syslog" */
             xopthlp[j] = "--syslog:<digit> [IKSD only]";
-            xarghlp[j] = "Syslog recording level, 0-6.";
+            xarghlp[j] = "Syslog recording level, 0-9.";
             break;
 #endif /* CKSYSLOG */
           case XA_USFI:                 /* "--userfile" */
@@ -2627,6 +2627,8 @@ doxarg(s,pre) char ** s; int pre;
                 if (*p < '0' || *p > '9')
                   return(-1);
                 y = y * 10 + (*p++ - '0');
+                if (y > SYSLGMAX)       /* Above the maximum selects */
+                  y = SYSLGMAX;         /* the maximum. */
             }
         } else {
             y = lookup(oktab,p,noktab,&z);
@@ -3265,6 +3267,7 @@ setiks() {                              /* SET IKS */
           return(z);
         if ((x = cmcfm()) < 0) return(x);
         if (iksdcf) return(success = 0);
+        y = z ? SYSLG_DF : SYSLG_NO;    /* Yes = default logging level */
 #ifndef SYSLOGLEVEL
         /* If specified on cc command line, user can't change it. */
         if (!inserver)                  /* Don't allow voluminous syslogging */
