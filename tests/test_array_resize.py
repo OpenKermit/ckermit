@@ -61,7 +61,7 @@ def test_array_resize_out_of_memory(wermit_path, wermit_sanitized):
 
     # Check whether RLIMIT_AS can be lowered and is enforced.  macOS may
     # reject the setrlimit() call.  qemu-user accepts it but enforces
-    # nothing.  A 1 GiB allocation must fail under a 1 GiB limit.
+    # nothing.  A 1 GB allocation must fail under a 1 GB limit.
     probe = subprocess.run(
         [sys.executable, "-c",
          "import resource, sys\n"
@@ -75,10 +75,25 @@ def test_array_resize_out_of_memory(wermit_path, wermit_sanitized):
     if probe.returncode == 3:
         pytest.skip("RLIMIT_AS is not enforced here")
     if probe.returncode != 0:
-        pytest.skip("RLIMIT_AS cannot be lowered to 1 GiB here")
+        pytest.skip("RLIMIT_AS cannot be lowered to 1 GB here")
 
     def limit():
         resource.setrlimit(resource.RLIMIT_AS, (gb, gb))
+
+    # Check that wermit starts when limit() sets RLIMIT_AS to 1 GB.  The
+    # Python probe runs natively.  wermit can run under qemu-user
+    # through binfmt_misc instead.  At startup, qemu-arm reserves 4 GB of
+    # address space for the 32-bit guest.  Under a 1 GB RLIMIT_AS, that
+    # reservation fails.  qemu-arm then exits with status 1 before wermit
+    # runs.
+    start = subprocess.run(
+        [wermit_path, "-H", "-Y", "-Q", "-C", "exit 0"],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        timeout=scaled(60), preexec_fn=limit)
+    if start.returncode != 0:
+        pytest.skip("wermit does not start under a 1 GB RLIMIT_AS: "
+                    + (start.stdout + start.stderr).strip()[:200])
+
     result = subprocess.run(
         [wermit_path, "-H", "-Y", "-Q", "-C", ", ".join([
             "set command more-prompting off",
