@@ -5,19 +5,22 @@ fakeshadow.so captures the records in a file through FAKESHADOW_SYSLOG.
 """
 import os
 import re
+import select
+import socket
 import subprocess
+import time
 
 import pytest
 
 from conftest import scaled
-from test_iksd_banner import _conf_env, _iksd_greeting
+from test_iksd_banner import _conf_env, _read_banner, _refuse_options
 from test_iksd_login import fakeshadow  # noqa: F401  (fixture)
 
 # Syslog levels from ckcdeb.h.
 SYSLG_FA = 6
 SYSLGMAX = 9
 
-ECHO = "ECHO-syslog-level"
+USER = "syslog-level-user"
 
 
 def _features(wermit_path):
@@ -129,22 +132,62 @@ def test_syslog_not_opened_outside_iksd(wermit_path, fakeshadow, tmp_path):
     assert not log.exists(), log.read_text()
 
 
-def _iksd_syslog(wermit_path, fakeshadow, tmp_path, args, conf):
-    """Run an IKSD with args and iksd.conf conf up to the login prompt.
+def _read_until(sock, marks, deadline):
+    """Read from sock until data holds one of marks, EOF, or deadline.
 
-    iksd.conf ends with an ECHO command.  The IKSD writes the ECHO
-    output to syslog at the login level.  Return the iksd.conf records
-    from syslog, and True if the IKSD created debug.log.
+    Refuse each Telnet option request.  Return the bytes read.
+    """
+    data = b""
+    while not any(m in data for m in marks):
+        left = deadline - time.monotonic()
+        if left <= 0:
+            break
+        ready, _, _ = select.select([sock], [], [], left)
+        if not ready:
+            break
+        chunk = sock.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+        replies = _refuse_options(chunk)
+        if replies:
+            sock.sendall(replies)
+    return data
+
+
+def _iksd_syslog(wermit_path, fakeshadow, tmp_path, args, conf):
+    """Run an IKSD with args and iksd.conf conf through a login name.
+
+    The client sends USER at the Username: prompt.  zvuser() writes a
+    "login: user" record to syslog at any nonzero level.  Return the
+    login records from syslog, and True if the IKSD created debug.log.
     """
     _require_syslog(wermit_path)
-    env = _conf_env(wermit_path, fakeshadow, tmp_path,
-                    conf + "echo %s\n" % ECHO)
+    env = _conf_env(wermit_path, fakeshadow, tmp_path, conf)
     log = tmp_path / "syslog"
     env["FAKESHADOW_SYSLOG"] = str(log)
-    data = _iksd_greeting([wermit_path, "-A"] + args, tmp_path, env)
-    assert b"Username:" in data, data
+    ours, theirs = socket.socketpair()
+    proc = subprocess.Popen(
+        [wermit_path, "-A"] + args
+        + ["--dbfile=" + str(tmp_path / "iksd.db")],
+        stdin=theirs.fileno(), stdout=theirs.fileno(),
+        stderr=subprocess.DEVNULL, close_fds=True, cwd=tmp_path,
+        env=dict(os.environ, HOME=str(tmp_path), **env))
+    theirs.close()
+    try:
+        deadline = time.monotonic() + scaled(20)
+        data = _read_banner(ours, deadline)
+        assert b"Username:" in data, data
+        ours.sendall(USER.encode() + b"\r")
+        data = _read_until(ours, [b"Password:"], deadline)
+        assert b"Password:" in data, data
+    finally:
+        ours.close()
+        if proc.poll() is None:
+            proc.kill()
+        proc.wait()
     text = log.read_text(errors="replace") if log.exists() else ""
-    lines = [ln for ln in text.splitlines() if "iksd.conf: " in ln]
+    lines = [ln for ln in text.splitlines() if "login: user " in ln]
     return lines, (tmp_path / "debug.log").exists()
 
 
@@ -185,7 +228,7 @@ def test_iksd_syslog_option(wermit_path, fakeshadow, tmp_path, args, logged,
     lines, has_debug = _iksd_syslog(wermit_path, fakeshadow, tmp_path,
                                     args, "")
     if logged:
-        assert any(ECHO in ln for ln in lines), lines
+        assert any(USER in ln for ln in lines), lines
     else:
         assert lines == []
     assert has_debug == debug
@@ -211,7 +254,7 @@ def test_iksd_conf_set_iks_syslog(wermit_path, fakeshadow, tmp_path, conf,
     lines, has_debug = _iksd_syslog(wermit_path, fakeshadow, tmp_path,
                                     args, conf)
     if logged:
-        assert any(ECHO in ln for ln in lines), lines
+        assert any(USER in ln for ln in lines), lines
     else:
         assert lines == []
     assert has_debug == debug

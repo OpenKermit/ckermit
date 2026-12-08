@@ -32,13 +32,6 @@ NOT YET RELEASED
   incorrectly seting the syslog level to 23 instead of the default level or 0.
   Commit c88d9b85 introduced the bug in C-Kermit 8.0.200 of 2001.
 
-- [7] Fixed IKSD sending `iksd.conf` output to the client before login.  For
-  instance, an error in `iksd.conf` caused IKSD to send a message quoting the
-  failing line to any connecting client.  On Unix, IKSD now writes `iksd.conf`
-  output to the debug log and, in builds with syslog support, to syslog.  Use
-  `SET IKS GREETING` to send text before login.  Commit d0f8b1da introduced the
-  bug in C-Kermit 7.0.197 of 2000.
-
 - [8] Fixed two errors in `HELP SET IKS`.  The `SET IKS XFERLOG` help named
   `SET IKSD XFERFILE` instead of `SET IKS XFERFILE`.  The `SET IKS XFERFILE`
   help said the command implies `SET IKS XFERFILE ON` instead of `SET IKS
