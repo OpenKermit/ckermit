@@ -2329,7 +2329,7 @@ Syntax: HEAD [ switches ] filename
 Synonyms: H, HE
 
 ```
-C-Kermit 11.1.521, 2026/12/05, Copyright (C) 2025-2026,
+C-Kermit 11.1.522, 2026/12/08, Copyright (C) 2025-2026,
   John Goerzen.
 Copyright (C) 1985, 2025,
   Trustees of Columbia University in the City of New York.
@@ -5848,7 +5848,7 @@ Compile-time default, from `SHOW AUTHENTICATION`:
 ```
  Authentication:      Kerberos 4 (not installed)
  Authentication:      Kerberos 5 (not installed)
- Authentication:      SSL/TLS (OpenSSL 3.5.7 9 Jun 2026)
+ Authentication:      SSL/TLS (OpenSSL 3.5.10 1 Dec 2026)
  RSA Certs file: (none)
  RSA Certs Chain file: (none)
  RSA Key file: (none)
@@ -6742,7 +6742,12 @@ Syntax: SET EDITOR pathname [ options ]
 ### SET EOF
 
 ```
-Not available - "help set eof"
+Syntax: SET EOF { CTRL-Z, LENGTH }
+  Same as SET FILE EOF.  Selects the end-of-file detection method for
+  text-mode transfers.  The default is LENGTH.  CTRL-Z makes the file
+  sender treat the first Ctrl-Z in the input file as the end of the file.
+  CTRL-Z also makes the file receiver add a Ctrl-Z to the end of the
+  output file if the file does not already end with Ctrl-Z.
 ```
 
 ### SET ESCAPE-CHARACTER
@@ -6764,7 +6769,11 @@ either by typing it literally or by entering its numeric code.
 ### SET EVALUATE
 
 ```
-Not available - "help set evaluate"
+Syntax: SET EVALUATE { NEW, OLD }
+  Selects the syntax of the EVALUATE command.  NEW is the default.  With
+  NEW, EVALUATE takes a variable name and an expression and assigns the
+  result to the variable.  Example: EVALUATE \%n 2+2.  With OLD, EVALUATE
+  takes only an expression and prints the result.  Example: EVALUATE 2+2.
 ```
 
 ### SET EXIT
@@ -6807,13 +6816,22 @@ Compile-time default, from `SHOW EXIT`:
 ### SET F-ACK-BUG
 
 ```
-Not available - "help set f-ack-bug"
+Syntax: SET F-ACK-BUG { ON, OFF }
+  Applies when Kermit receives files.  OFF, the default, acknowledges each
+  file-header (F) packet with the name of the output file.  ON sends an
+  empty acknowledgment instead.  Also see SET F-ACK-PATH.
 ```
 
 ### SET F-ACK-PATH
 
 ```
-Not available - "help set f-ack-path"
+Syntax: SET F-ACK-PATH { AUTOMATIC, ON, OFF }
+  Applies when Kermit receives files.  ON puts the pathname of the output
+  file in the acknowledgment to each file-header (F) packet.  OFF sends
+  only the filename.  AUTOMATIC, the default, acts as OFF in local mode
+  and as ON in remote mode.  A server with CD disabled always sends only
+  the filename.  The file sender can show the acknowledged name in the
+  file-transfer display.  Also see SET F-ACK-BUG.
 ```
 
 ### SET FILE
@@ -7426,11 +7444,20 @@ SET IKS ANONYMOUS INITFILE filename
   it is .kermrc in the anonymous root directory.  This option is independent
   of the SET IKS INITFILE command which applies only to real users.
  
-SET IKS ANONYMOUS LOGIN { ON, OFF }
-  Whether anonymous logins are allowed. By default they are allowed, so this
-  option need be included only to disallow them (or for clarity, to emphasize
-  they are allowed). Anonymous login occurs when the username "anonymous"
+SET IKS ANONYMOUS LOGIN { ON, OFF, AUTOMATIC }
+  Whether anonymous logins are allowed. By default they are allowed (ON).
+  In that mode, anonymous login occurs when the username "anonymous"
   or "ftp" is given, with any password (as with ftpd).
+ 
+  AUTOMATIC logs each session in as "anonymous" without prompting for a
+  username or password.  Even in automatic mode, telnet authentication can
+  still log a user in by name.  If the anonymous login fails, IKSD falls
+  back to normal login.
+ 
+  Set to OFF to disable anonymous logins entirely.
+  
+  The --anonymous: command-line option has the same effect, with the default
+  represented as --anonymous:on.
  
 SET IKS ANONYMOUS ROOT <directory>
   Specifies a directory tree to which anonymous users are restricted after
@@ -7439,7 +7466,9 @@ SET IKS ANONYMOUS ROOT <directory>
 SET IKS BANNERFILE <filename>
   The name of a file containing a message to be printed after the user logs
   in, in place of the normal message (copyright notice, "Type HELP or ? for
-  help", etc).
+  help", etc).  In an IKSD, only users who log in see this message.
+  SET IKS GREETING sets the message that every client sees on connecting,
+  before login.
  
 SET IKS CDFILE <filelist>
   When cdmessage is on, this is the name of the "read me" file to be shown.
@@ -7474,6 +7503,24 @@ SET IKS DBFILE <filename>
   information about active connections.  The default is a file called
   "iksd.db" in the /var/log directory.
  
+ 
+SET IKS GREETING { DEFAULT, NONE, TEXT <text> }
+  The message that the IKSD sends to each client on connecting, before the
+  login prompt.  Any client can read this message without logging in.
+  SET IKS BANNERFILE sets the message shown after login.
+ 
+  TEXT sets the greeting to <text>.  DEFAULT sets the greeting to the
+  default text.  NONE sends no greeting.  When the client connects, the
+  IKSD expands backslash codes and variables in the greeting and sends at
+  most 1024 characters of the result.  Use \13\10 to end a line.  An
+  empty <text> sends nothing.  DEFAULT is the same as:
+ 
+    SET IKS GREETING TEXT {\13\10Internet Kermit Service ready at -
+    \fcvtdate(,4)\13\10\v(herald)\13\10\v(host)\13\10\13\10}
+ 
+  SHOW IKS displays the greeting text.
+ 
+  The --greeting:<text> command-line option has the same effect as TEXT.
  
 SET IKS HELPFILE <filename>
   Specifies the name of a file to be displayed if the user types HELP
@@ -7514,11 +7561,11 @@ SET IKS USERFILE <filename>
  
 SET IKS XFERLOG { ON, OFF }
   Whether a file-transfer log should be kept.  Off by default.  If "on",
-  but no SET IKSD XFERFILE command is given, /var/log/iksd.log is used.
+  but no SET IKS XFERFILE command is given, /var/log/iksd.log is used.
  
 SET IKS XFERFILE <filename>
   Use this option to specify an iksd log file name.  If you include this
-  option, it implies SET IKS XFERFILE ON.
+  option, it implies SET IKS XFERLOG ON.
 ```
 
 ### SET INCOMPLETE
@@ -8157,13 +8204,18 @@ Synonym for [SET QUIET](#set-quiet).
 ### SET Q8FLAG
 
 ```
-Not available - "help set q8flag"
+Syntax: SET Q8FLAG { ON, OFF }
+  Affects 8th-bit prefix negotiation in Kermit protocol.  When the other
+  Kermit requests 8th-bit prefixing with a specific prefix character, OFF
+  (the default) replies Y.  ON replies with the prefix character that the
+  other Kermit requested.
 ```
 
 ### SET QNX-PORT-LOCK
 
 ```
-Not available - "help set qnx-port-lock"
+Syntax: SET QNX-PORT-LOCK { ON, OFF }
+  Applies only to QNX.  On this platform the setting has no effect.
 ```
 
 ### SET RECEIVE
@@ -8628,7 +8680,12 @@ Compile-time default, from `SHOW SSH`:
 ### SET STARTUP-FILE
 
 ```
-Not available - "help set startup-file"
+Syntax: SET STARTUP-FILE { KEEP, DISCARD }
+  Applies to an application file named as the first command-line argument
+  ("kermit filename" or "kermit + filename").  KEEP, the default, leaves
+  the file in place.  DISCARD deletes the file when Kermit exits.  Outside
+  OS/2 and Windows, DISCARD deletes the file only if Kermit exits while
+  executing the file, such as with an EXIT command in the file.
 ```
 
 ### SET STOP-BITS
@@ -8662,6 +8719,28 @@ Compile-time default, from `SHOW STREAMING`:
 ```
 Syntax: SET SUSPEND { OFF, ON }
   Disables SUSPEND command, suspend signals, and <esc-char>Z during CONNECT.
+```
+
+### SET SYSLOG
+
+```
+Syntax: SET SYSLOG level
+  Selects which events Kermit records in the system log.  Each level
+  includes every preceding level:
+    NONE         Nothing.
+    LOGIN        Logins, logouts, and authentication results.
+    DIAL         Dialed connections when each ends.
+    CONNECTION   Same as DIAL.
+    PROTOCOL     Kermit server commands.
+    FILE-CREATE  Files opened for writing, deleted, renamed, or copied.
+    FILE-ACCESS  Files opened for reading (default).
+    COMMANDS     Every command.
+    ALL          Same as COMMANDS.
+    DEBUG        Debug log records while a debug log is open.
+  Kermit opens the system log only when running as an Internet Kermit
+  Service Daemon (IKSD) or when built with SYSLOGLEVEL defined.  An IKSD
+  accepts SET SYSLOG only in iksd.conf.  Also see the --syslog
+  command-line option.
 ```
 
 ### SET TAKE
@@ -8993,16 +9072,16 @@ SET TELNET parameters:
  bug binary-u-means-me-too: off
  bug sb-implies-will-do: on
  bug auth-krb5-des: on
- terminal-type: none (xterm will be used)
+ terminal-type: none (xterm-256color will be used)
  environment: on
    ACCOUNT: 
-   DISPLAY: 
+   DISPLAY: localhost:1
    JOB    : 
    PRINTER: 
    USER   : user
    SYSTEM : UNIX
   LOCATION: 
- .Xauthority-file: /path/to/home/.Xauthority
+ .Xauthority-file: /run/user/1000/xauth_nDvJsV
 ```
 
 ### SET TEL
@@ -9232,7 +9311,7 @@ Compile-time default, from `SHOW TERMINAL`:
 ```
 Terminal parameters:
    Bytesize: Command: 8 bits              Terminal: 8 bits         
-                Type:                        Print: off            
+                Type:                         Print: off            
                 Echo: remote         Locking-shift: off            
         Newline-mode: off               Cr-display: normal         
                  APC: off             Autodownload: on, error continue
