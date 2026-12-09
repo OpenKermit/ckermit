@@ -1568,8 +1568,15 @@ _PROTOTYP(int sndwho,(char *));
             p = zgtdir();               /* Get current directory */
             if (p) if (*p) {            /* If we got one... */
                 len = (int)strlen(p); /* and it matches the filespec path */
-                if (ckindex(p,fspec,0,0,1) == 1 && len > 3) {
-                    fnp = fspec + len;
+                /*
+                  zgtdir() returns the directory without a trailing slash.
+                  The match must end at the slash that follows the
+                  directory in fspec.  The name sent starts after that
+                  slash.  fspec is at least len characters long.
+                */
+                if (ckindex(p,fspec,0,0,1) == 1 && len > 3 &&
+                    fspec[len] == '/') {
+                    fnp = fspec + len + 1;
                     ok = 1;
                 }
             }
@@ -1582,6 +1589,10 @@ _PROTOTYP(int sndwho,(char *));
                 p = homedirpath;                /* Get home directory path */
                 if (p) if (*p) {                /* If we got one... */
                     len = (int)strlen(p); /* and it matches the filespec path */
+                    /*
+                      homepath() ends homedirpath with a slash.  So the
+                      match ends at a directory separator.
+                    */
                     if (ckindex(p,fspec,0,0,1) == 1 && len > 3) {
                         int i = 0;
                         char * s;
