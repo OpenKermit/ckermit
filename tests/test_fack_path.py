@@ -227,11 +227,10 @@ def test_remote_receiver_current_directory(tmp_path, wermit_loopback,
                                            settings):
     """Verify a remote receiver removes its current directory from the path.
 
-    zgtdir() returns the current directory without a trailing slash.
-    The acknowledged name keeps the leading slash.
+    The receiver also removes the slash that follows the directory.
     """
     ack = _remote_receive(tmp_path, wermit_loopback, settings)
-    assert ack == "/f.txt", ack
+    assert ack == "f.txt", ack
 
 
 @pytest.mark.parametrize("settings", [
