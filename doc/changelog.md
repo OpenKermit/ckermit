@@ -25,6 +25,13 @@ NOT YET RELEASED
 
 - Wrote help text for previously-undocumented settings.
 
+- [6] Fixed a local Kermit sending full pathnames to the remote end when
+  receiving files. Added an `AUTOMATIC` option to`SET F-ACK-PATH` and set it as
+  the new default.  `AUTOMATIC` sends only the filename in local mode and the
+  pathname in remote mode.  `SET F-ACK-PATH ON` sends the full pathname in local
+  mode.  Commit 4b5eddea introduced the full pathname in C-Kermit 6.0.192 of
+  1996.
+
 - [7] Fixed `--syslog:<number>` overflowing on a number above the maximum
   level..  A number above the maximum now selects the maximum, as the IKSD
   documentation states.  Commit d0f8b1da introduced the bug in C-Kermit 7.0.197

@@ -11769,12 +11769,13 @@ case XYFACKB:
   empty acknowledgment instead.  Also see SET F-ACK-PATH."));
 
 case XYFACKP:
-    return(hmsg("Syntax: SET F-ACK-PATH { ON, OFF }\n\
-  Applies when Kermit receives files.  ON, the default, puts the pathname\n\
-  of the output file in the acknowledgment to each file-header (F) packet.\n\
-  OFF sends only the filename.  A server with CD disabled always sends\n\
-  only the filename.  The file sender can show the acknowledged name in\n\
-  the file-transfer display.  Also see SET F-ACK-BUG."));
+    return(hmsg("Syntax: SET F-ACK-PATH { AUTOMATIC, ON, OFF }\n\
+  Applies when Kermit receives files.  ON puts the pathname of the output\n\
+  file in the acknowledgment to each file-header (F) packet.  OFF sends\n\
+  only the filename.  AUTOMATIC, the default, acts as OFF in local mode\n\
+  and as ON in remote mode.  A server with CD disabled always sends only\n\
+  the filename.  The file sender can show the acknowledged name in the\n\
+  file-transfer display.  Also see SET F-ACK-BUG."));
 
 case XYQ8FLG:
     return(hmsg("Syntax: SET Q8FLAG { ON, OFF }\n\
