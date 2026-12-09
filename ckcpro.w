@@ -1538,8 +1538,15 @@ _PROTOTYP(int sndwho,(char *));
         if (filcnt == 1)                /* rcvfil set this to 1 for 1st file */
           crc16 = 0L;                   /* Clear file CRC */
         fnp = fspec;                    /* This is the full path */
-        if ((server && !ENABLED(en_cwd)) || /* if DISABLE CD */
-            !fackpath                     /* or F-ACK-PATH OFF */
+        /*
+          Send only the filename when CD is disabled in server mode, when
+          F-ACK-PATH is OFF, or when F-ACK-PATH is AUTOMATIC in local mode.
+          In local mode, AUTOMATIC keeps local directory paths out of
+          packets sent to the remote sender.
+        */
+        if ((server && !ENABLED(en_cwd)) ||
+            fackpath == SET_OFF ||
+            (fackpath == SET_AUTO && local)
             ) {
             zstrip(fspec,&fnp);         /* don't send back full path */
 #ifdef UNIX
@@ -1561,8 +1568,15 @@ _PROTOTYP(int sndwho,(char *));
             p = zgtdir();               /* Get current directory */
             if (p) if (*p) {            /* If we got one... */
                 len = (int)strlen(p); /* and it matches the filespec path */
-                if (ckindex(p,fspec,0,0,1) == 1 && len > 3) {
-                    fnp = fspec + len;
+                /*
+                  zgtdir() returns the directory without a trailing slash.
+                  The match must end at the slash that follows the
+                  directory in fspec.  The name sent starts after that
+                  slash.  fspec is at least len characters long.
+                */
+                if (ckindex(p,fspec,0,0,1) == 1 && len > 3 &&
+                    fspec[len] == '/') {
+                    fnp = fspec + len + 1;
                     ok = 1;
                 }
             }
@@ -1575,6 +1589,10 @@ _PROTOTYP(int sndwho,(char *));
                 p = homedirpath;                /* Get home directory path */
                 if (p) if (*p) {                /* If we got one... */
                     len = (int)strlen(p); /* and it matches the filespec path */
+                    /*
+                      homepath() ends homedirpath with a slash.  So the
+                      match ends at a directory separator.
+                    */
                     if (ckindex(p,fspec,0,0,1) == 1 && len > 3) {
                         int i = 0;
                         char * s;

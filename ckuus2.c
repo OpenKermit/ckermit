@@ -11530,6 +11530,10 @@ case XYQNXPL:
     return(hmsg("Syntax: SET QNX-PORT-LOCK { ON, OFF }\n\
   ON refuses to open a serial port that another process has open.  OFF\n\
   opens it with a warning.  The default is OFF."));
+#else
+case XYQNXPL:
+    return(hmsg("Syntax: SET QNX-PORT-LOCK { ON, OFF }\n\
+  Applies only to QNX.  On this platform the setting has no effect."));
 #endif /* QNX */
 
 
@@ -11729,6 +11733,78 @@ case XYTIMER:
   C-Kermit itself and any subprocesses, but does not affect the environment\n\
   from which C-Kermit was invoked."));
 #endif /* HAVE_LOCALE */
+
+#ifdef CK_CTRLZ
+case XYEOF:
+    return(hmsg("Syntax: SET EOF { CTRL-Z, LENGTH }\n\
+  Same as SET FILE EOF.  Selects the end-of-file detection method for\n\
+  text-mode transfers.  The default is LENGTH.  CTRL-Z makes the file\n\
+  sender treat the first Ctrl-Z in the input file as the end of the file.\n\
+  CTRL-Z also makes the file receiver add a Ctrl-Z to the end of the\n\
+  output file if the file does not already end with Ctrl-Z."));
+#endif /* CK_CTRLZ */
+
+#ifndef NOSPL
+case XYEVAL:
+    return(hmsg("Syntax: SET EVALUATE { NEW, OLD }\n\
+  Selects the syntax of the EVALUATE command.  NEW is the default.  With\n\
+  NEW, EVALUATE takes a variable name and an expression and assigns the\n\
+  result to the variable.  Example: EVALUATE \\%n 2+2.  With OLD, EVALUATE\n\
+  takes only an expression and prints the result.  Example: EVALUATE 2+2."));
+
+case XYSTARTUP:
+    return(hmsg("Syntax: SET STARTUP-FILE { KEEP, DISCARD }\n\
+  Applies to an application file named as the first command-line argument\n\
+  (\"kermit filename\" or \"kermit + filename\").  KEEP, the default, leaves\n\
+  the file in place.  DISCARD deletes the file when Kermit exits.  Outside\n\
+  OS/2 and Windows, DISCARD deletes the file only if Kermit exits while\n\
+  executing the file, such as with an EXIT command in the file."));
+#endif /* NOSPL */
+
+#ifndef NOXFER
+case XYFACKB:
+    return(hmsg("Syntax: SET F-ACK-BUG { ON, OFF }\n\
+  Applies when Kermit receives files.  OFF, the default, acknowledges each\n\
+  file-header (F) packet with the name of the output file.  ON sends an\n\
+  empty acknowledgment instead.  Also see SET F-ACK-PATH."));
+
+case XYFACKP:
+    return(hmsg("Syntax: SET F-ACK-PATH { AUTOMATIC, ON, OFF }\n\
+  Applies when Kermit receives files.  ON puts the pathname of the output\n\
+  file in the acknowledgment to each file-header (F) packet.  OFF sends\n\
+  only the filename.  AUTOMATIC, the default, acts as OFF in local mode\n\
+  and as ON in remote mode.  A server with CD disabled always sends only\n\
+  the filename.  The file sender can show the acknowledged name in the\n\
+  file-transfer display.  Also see SET F-ACK-BUG."));
+
+case XYQ8FLG:
+    return(hmsg("Syntax: SET Q8FLAG { ON, OFF }\n\
+  Affects 8th-bit prefix negotiation in Kermit protocol.  When the other\n\
+  Kermit requests 8th-bit prefixing with a specific prefix character, OFF\n\
+  (the default) replies Y.  ON replies with the prefix character that the\n\
+  other Kermit requested."));
+#endif /* NOXFER */
+
+#ifdef CKSYSLOG
+case XYSYSL:
+    return(hmsg("Syntax: SET SYSLOG level\n\
+  Selects which events Kermit records in the system log.  Each level\n\
+  includes every preceding level:\n\
+    NONE         Nothing.\n\
+    LOGIN        Logins, logouts, and authentication results.\n\
+    DIAL         Dialed connections when each ends.\n\
+    CONNECTION   Same as DIAL.\n\
+    PROTOCOL     Kermit server commands.\n\
+    FILE-CREATE  Files opened for writing, deleted, renamed, or copied.\n\
+    FILE-ACCESS  Files opened for reading (default).\n\
+    COMMANDS     Every command.\n\
+    ALL          Same as COMMANDS.\n\
+    DEBUG        Debug log records while a debug log is open.\n\
+  Kermit opens the system log only when running as an Internet Kermit\n\
+  Service Daemon (IKSD) or when built with SYSLOGLEVEL defined.  An IKSD\n\
+  accepts SET SYSLOG only in iksd.conf.  Also see the --syslog\n\
+  command-line option."));
+#endif /* CKSYSLOG */
 
 default:
     printf("Not available - \"%s\"\n",cmdbuf);

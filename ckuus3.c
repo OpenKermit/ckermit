@@ -14366,9 +14366,14 @@ case XYDEBU:                            /* SET DEBUG { on, off, session } */
 #endif /* NOSPL */
 
 #ifndef NOXFER
-      case XYFACKP: {
+      case XYFACKP: {                   /* SET F-ACK-PATH */
           extern int fackpath;
-          return(seton(&fackpath));
+          /* A bare SET F-ACK-PATH selects ON. */
+          if ((x = cmkey(ooatab,3,"","on",xxstring)) < 0)
+            return(x);
+          if ((y = cmcfm()) < 0) return(y);
+          fackpath = x;
+          return(success = 1);
       }
 #endif /* NOXFER */
 
