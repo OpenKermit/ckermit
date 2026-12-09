@@ -2,7 +2,7 @@
 
 # C-Kermit 11.1.522
 
-NOT YET RELEASED
+December 8, 2026
 
 - Added `SET IKS GREETING { DEFAULT, NONE, TEXT <text> }` and the
   `--greeting:<text>` command-line option.  Requested by @johnsonjh in #62.
