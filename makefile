@@ -1,6 +1,6 @@
 # makefile / Makefile / ckuker.mak / CKUKER.MAK
 #
-BUILDID=20261207
+BUILDID=20261208
 CKVER= "11.1.522"
 #
 # -- Makefile to build C-Kermit for UNIX and UNIX-like platforms --
