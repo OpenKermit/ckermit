@@ -218,6 +218,25 @@ __syslog_chk(int pri, int flag, const char *fmt, ...)
     va_end(ap);
 }
 
+#ifdef __LONG_DOUBLE_IEEE128__
+/* On ppc64le, where long double is IEEE-128 binary, glibc renames the
+ * fortified syslog calls in binaries built with _FORTIFY_SOURCE to
+ * __syslog_chkieee128, so an interposed syslog() or __syslog_chk()
+ * never sees them.  Without this, the calls reach the real syslog and
+ * FAKESHADOW_SYSLOG captures nothing.
+ */
+void
+__syslog_chkieee128(int pri, int flag, const char *fmt, ...)
+{
+    va_list ap;
+
+    (void)flag;
+    va_start(ap, fmt);
+    log_message(pri, fmt, ap);
+    va_end(ap);
+}
+#endif /* __LONG_DOUBLE_IEEE128__ */
+
 /* Return 1 if the PAM user is FAKESHADOW_USER. */
 static int
 pam_user_ok(pam_handle_t *pamh)
