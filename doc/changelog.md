@@ -4,7 +4,7 @@
 
 NOT YET RELEASED
 
-## Behavior change
+## Behavior changes
 
 - `SET AUTHENTICATION { SSL, TLS } CERT` used to be a shortcut for the
   `CERTS-OK` setting, which has been undocumented for 26 years.  Having now
@@ -90,6 +90,9 @@ into C-Kermit.
   a file holding a key and a cert, Kermit paired the first key with the second
   cert.  Now it properly loads the pair from the second file.  Commit c88d9b85
   introduced the bug in C-Kermit 8.0.200 of 2001.
+
+- [tests] Fixed fakeshadow.so for ppc64le.  Fixes #71.  Merged in the patch from
+  @mhjacks and then addressed some additional edge cases.
 
 # C-Kermit 11.1.522
 
