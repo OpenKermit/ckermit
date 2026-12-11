@@ -108,6 +108,7 @@ _PROTOTYP(int ck_tn_auth_in_progress,(VOID));
 _PROTOTYP(int ck_tn_sb_auth, (char *, int));
 _PROTOTYP(int ck_tn_sb_encrypt, (char *, int));
 _PROTOTYP(int ck_tn_auth_request, (VOID));
+_PROTOTYP(int ck_tn_auth_avail, (VOID));
 _PROTOTYP(void ck_tn_encrypt, (char *, int));
 _PROTOTYP(void ck_tn_decrypt, (char *, int));
 _PROTOTYP(void ck_tn_enc_start, (VOID));

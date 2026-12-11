@@ -1308,24 +1308,19 @@ ck_tn_auth_request_ntlm(int i)
     return(i);
 }
 #endif /* NTLM */
-int
+/*
+  Write available server authentication methods to str_request[]
+  starting at index i.  Append method names to tn_msg when debugging.
+  The caller must initialize tn_msg.  Return the index after the last
+  method.
+*/
+static int
 #ifdef CK_ANSIC
-ck_tn_auth_request(void)
+auth_methods(int i)
 #else
-ck_tn_auth_request()
-#endif
+auth_methods(i) int i;
+#endif /* CK_ANSIC */
 {
-    int i = 4, rc = -1;
-
-#ifdef CK_SSL
-    if (TELOPT_SB(TELOPT_START_TLS).start_tls.me_follows) {
-        return(0);
-    }
-#endif /* CK_SSL */
-
-    if ( deblog || tn_deb || debses )
-        strcpy(tn_msg,"TELNET SENT SB AUTHENTICATION SEND ");
-
     /* Create a list of acceptable Authentication types to send to */
     /* the client and let it choose find one that we support       */
 
@@ -1384,6 +1379,43 @@ ck_tn_auth_request()
 #endif /* KRB4 */
         }
     }
+    return(i);
+}
+
+/*
+  Return 1 if the server has an authentication method to offer in
+  SB AUTHENTICATION SEND.  Return 0 otherwise.
+*/
+int
+#ifdef CK_ANSIC
+ck_tn_auth_avail(void)
+#else
+ck_tn_auth_avail()
+#endif /* CK_ANSIC */
+{
+    tn_msg[0] = '\0';                   /* auth_methods() appends to tn_msg */
+    return((auth_methods(4) > 4) ? 1 : 0);
+}
+
+int
+#ifdef CK_ANSIC
+ck_tn_auth_request(void)
+#else
+ck_tn_auth_request()
+#endif
+{
+    int i = 4, rc = -1;
+
+#ifdef CK_SSL
+    if (TELOPT_SB(TELOPT_START_TLS).start_tls.me_follows) {
+        return(0);
+    }
+#endif /* CK_SSL */
+
+    if ( deblog || tn_deb || debses )
+        strcpy(tn_msg,"TELNET SENT SB AUTHENTICATION SEND ");
+
+    i = auth_methods(i);
 
     str_request[i++] = IAC;
     str_request[i++] = SE;

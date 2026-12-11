@@ -2736,6 +2736,20 @@ tn_reset() {
     }
 #endif /* CK_ENCRYPTION */
 
+#ifdef CK_AUTHENTICATION
+    /*
+      Refuse AUTHENTICATION on a server with no method to offer unless
+      AUTHENTICATION or ENCRYPTION is required.  tn_start() refuses
+      ENCRYPTION when AUTHENTICATION is refused in both directions.
+    */
+    if (sstelnet &&
+        TELOPT_U_MODE(TELOPT_AUTHENTICATION) != TN_NG_MU &&
+        TELOPT_ME_MODE(TELOPT_ENCRYPTION) != TN_NG_MU &&
+        TELOPT_U_MODE(TELOPT_ENCRYPTION) != TN_NG_MU &&
+        !ck_tn_auth_avail())
+      TELOPT_U_MODE(TELOPT_AUTHENTICATION) = TN_NG_RF;
+#endif /* CK_AUTHENTICATION */
+
 #ifdef TN_COMPORT
     TELOPT_SB(TELOPT_COMPORT).comport.need_to_send = 0;
     TELOPT_SB(TELOPT_COMPORT).comport.wait_for_sb = 0;

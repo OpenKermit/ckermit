@@ -91,6 +91,14 @@ into C-Kermit.
   cert.  Now it properly loads the pair from the second file.  Commit c88d9b85
   introduced the bug in C-Kermit 8.0.200 of 2001.
 
+- [8, 11] Fixed a Telnet or IKSD server requesting authentication when it had
+  no authentication method to offer, such as an IKSD without a certificate or
+  any server after START-TLS.  C-Kermit clients printed "Authentication failed:
+  No authentication method available" and then connected normally.  Commit
+  c88d9b85 introduced the bug after START-TLS in C-Kermit 8.0.200 of 2001.
+  Commit 9235f84f introduced the bug without a certificate in C-Kermit 11.0.503
+  of 2026.
+
 - [tests] Fixed fakeshadow.so for ppc64le.  Fixes #71.  Merged in the patch from
   @mhjacks and then addressed some additional edge cases.
 
