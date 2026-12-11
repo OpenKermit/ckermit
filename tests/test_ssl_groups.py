@@ -388,11 +388,16 @@ def test_client_groups_reach_mlkem1024_server(run_wermit, ssl_pki, mlkem,
                                               s_server, group):
     """A server that accepts only an ML-KEM-1024 group needs GROUPS.
 
-    The default client list lacks the group.  GROUPS adds it.
+    A classical-only GROUPS setting cannot reach the server; a GROUPS
+    setting naming the server's group can.  The library's default
+    list is not a reliable negative control: a system crypto policy
+    may already include the group (Fedora's DEFAULT policy adds
+    SecP384r1MLKEM1024 to the OpenSSL default groups).
     """
     _need(mlkem, group)
     server = s_server(groups=group)
-    result = _client_connects(run_wermit, ssl_pki, server)
+    result = _client_connects(run_wermit, ssl_pki, server,
+                              [_groups_cmd("X25519")])
     server.output()
     assert "CONNECT-FAIL" in result.stdout, result.stdout
     server = s_server(groups=group)
