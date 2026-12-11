@@ -17,6 +17,14 @@ pytestmark = pytest.mark.skipif(
     reason="openssl CLI not found on PATH"
 )
 
+
+@pytest.fixture(autouse=True)
+def _require_ssl(wermit_ssl_available):
+    """Skip each test when wermit has no SSL/TLS support."""
+    if not wermit_ssl_available:
+        pytest.skip("wermit was not built with SSL/TLS support")
+
+
 # stdin data for each answer case.  None gives empty stdin (end of
 # input).  Answers repeat because an untrusted CA can prompt twice.
 ANSWERS = [(None, False), ("no\n" * 4, False), ("yes\n" * 4, True)]

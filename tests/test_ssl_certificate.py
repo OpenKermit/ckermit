@@ -393,6 +393,16 @@ def test_wildcard_rejected(run_wermit, cert_pki, tmp_path, which):
 # RSA signature algorithms for TLS 1.3 and for OpenSSL 1.0.2 servers.
 RSA_SIGALGS = "rsa_pss_rsae_sha256:rsa_pkcs1_sha256"
 
+# Peer signature types that s_client prints for each key type.  Older
+# OpenSSL CLIs, such as 3.0, print a key type instead of the signature
+# algorithm.
+SIG_TYPES = {
+    "rsa": {"rsa_pss_rsae_sha256", "rsa_pkcs1_sha256", "RSA-PSS", "RSA"},
+    "ec": {"ecdsa_secp384r1_sha384", "ECDSA"},
+    "mldsa": {"mldsa65"},
+}
+
+
 @pytest.mark.parametrize("protocol", ["ssl", "tls"])
 def test_entries_select_by_sigalg(server_dir, wermit_tcp_loopback, cert_pki,
                                   mldsa_ok, protocol):
@@ -411,7 +421,7 @@ def test_entries_select_by_sigalg(server_dir, wermit_tcp_loopback, cert_pki,
                          _entry_cmds(cert_pki, *names), protocol)
         got = _s_client(session.port, cert_pki, sigalgs=want[name])
         assert got["verified"], (name, got["out"], session.server_output())
-        assert got["sig"] in want[name].split(":"), (name, got["out"])
+        assert got["sig"] in SIG_TYPES[name], (name, got["out"])
         assert len(got["sent"]) == 2, (name, got["sent"])
         assert f"O = {name}" in got["sent"][0] or \
             f"O={name}" in got["sent"][0], (name, got["sent"])

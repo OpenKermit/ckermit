@@ -60,9 +60,9 @@ def _cli_is_libressl():
 def _cli_groups(names):
     """Return the groups in names that the openssl CLI supports.
 
-    The LibreSSL CLI lacks "list -tls-groups".  On LibreSSL, s_client
-    validates each name with -groups before attempting a connection to
-    a closed port.
+    LibreSSL and OpenSSL 3.0 lack "list -tls-groups".  With
+    these CLIs, s_client validates each name with -groups before
+    attempting a connection to a closed port.
     """
     result = subprocess.run(["openssl", "list", "-tls-groups"],
                             capture_output=True, text=True,
@@ -76,7 +76,11 @@ def _cli_groups(names):
              "-connect", "127.0.0.1:1"],
             capture_output=True, text=True, stdin=subprocess.DEVNULL,
             timeout=scaled(10))
-        if "Failed to set groups" not in probe.stdout + probe.stderr:
+        out = probe.stdout + probe.stderr
+        # LibreSSL prints the first message.  OpenSSL prints the second
+        # message.  A CLI without -groups prints the third message.
+        if not re.search(r"Failed to set groups|SSL_CONF_cmd|"
+                         r"unknown option", out, re.I):
             have.add(name)
     return have
 
