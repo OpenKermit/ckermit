@@ -2,7 +2,7 @@
 
 # C-Kermit 11.1.523
 
-NOT YET RELEASED
+December 10, 2026
 
 ## Behavior changes
 
