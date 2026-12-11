@@ -1,5 +1,99 @@
 # OpenKermit C-Kermit Changelog
 
+# C-Kermit 11.1.523
+
+NOT YET RELEASED
+
+## Behavior changes
+
+- `SET AUTHENTICATION { SSL, TLS } CERT` used to be a shortcut for the
+  `CERTS-OK` setting, which has been undocumented for 26 years.  Having now
+  introduced a `CERTIFICATE` setting, `CERT` makes more sense as a shortcut for
+  it.  I suspect nobody ever used `CERTS-OK`, which still exists.  If you need
+  it, you will now need to spell it out.
+  
+- When run as a non-interactive client, when it asks "Continue (Y/N)" about a
+  server certificate, it used to assume yes if read gave EOF (such as in a
+  script run with `-C` or from cron).   Now, C-Kermit refuses the connection.
+  Use `SET AUTHENTICATION { SSL, TLS } VERIFY NO` to connect without certificate
+  checks.
+
+## New TLS work
+
+This release contains modernization to the TLS (SSL) support in C-Kermit.  It
+also documents post-quantum crypto (PQC) support in C-Kermit.  This already
+existed, but the existing documentation didn't describe it well.  It is now
+fully controllable.
+
+C-Kermit remains compatible with OpenSSL 1.0.2 or later.  Versions of OpenSSL
+earlier than 3.5 lack support for PQC, and in some cases, other TLS features.
+C-Kermit enables only what your underlying OpenSSL or LibreSSL library supports.
+
+- When built with OpenSSL 1.0.2, C-Kermit will now support ECDHE key exchange in
+  addition to 512-bit DHE.  Current TLS clients refuse 512-bit DHE.
+
+- Added a more modern interface for loading key/cert pairs into C-Kermit.  You
+  can now use `SET AUTHENTICATION TLS CERTIFICATE <cert-file> [<key-file>]`.
+  Each time it is called, it loads a key/cert pair, up to a maximum of 8.
+  Kermit loads each cert into the slot for its key type.  By specifying more
+  than one pair, a  server can offer RSA, ECDSA, and ML-DSA certificates
+  together.  The client's signature algorithms select the certificate.  The
+  certificate file may contain the certificate chain after the leaf certificate
+  (such as `fullchain.pem` from Let's Encrypt).  This setting can also configure
+  TLS client certs, which are presented when the server requests one.
+  `CERTIFICATE` with no file name removes all entries.  `SHOW AUTHENTICATION`
+  lists the configured entries.  `RSA-CERT-FILE` and `DSA-CERT-FILE` remain
+  available for legacy configurations and continue to work as before.
+
+- Added `SET AUTHENTICATION TLS GROUPS <list>` to set the TLS key exchange
+  groups for Telnet, raw SSL/TLS, IKSD, HTTPS, and FTP connections. Without
+  `GROUPS`, the SSL library default applies.  As of now, OpenSSL 3.5 and later
+  prefer the post-quantum hybrid group X25519MLKEM768 by default.  `GROUPS` can
+  add ML-KEM-1024 groups such as SecP384r1MLKEM1024 for CNSA 2.0, require
+  post-quantum key exchange, or offer only classical groups to a legacy peer.
+  `HELP SET AUTHENTICATION` documents `GROUPS` with examples.  The TLS status
+  line now shows the negotiated group with OpenSSL 3.0 and later.
+
+- Rewrote much of `HELP SET AUTHENTICATION` for TLS/SSL.  Removed the list of
+  algorithms, which were seriously out-of-date.  These vary based on the
+  underlying library, so shouldn't be hard-coded.  Corrected several bugs in the
+  documentation as part of this.  For PQC, documented ML-DSA support.
+
+## Bugs Fixed
+
+SSL support was introduced in C-Kermit 8.0.200 in 2001.  All bugs identified as
+originating in commit c88d9b85 go back to the first introduction of SSL support
+into C-Kermit.
+
+- [8] Fixed the name a TLS client checks against a server certificate and sends
+  as SNI.  It had been using the result of a reverse lookup on the IP address it
+  connected to, rather than the host given to `SET HOST`.  Commit c88d9b85
+  introduced the bug in C-Kermit 8.0.200 of 2001.
+
+- [8] Fixed `SET AUTHENTICATION SSL RSA-CERT-CHAIN-FILE` and
+  `DSA-CERT-CHAIN-FILE` on servers, which were omitting intermediate
+  certificates.  A chain file may now contain either intermediate certificates
+  alone (such as `chain.pem`) or the server certificate followed by intermediate
+  certificates (such as `fullchain.pem`).  Commit c88d9b85 introduced both bugs
+  in C-Kermit 8.0.200 of 2001.
+
+- [11] Fixed `SET HOST` port when using a HTTP proxy.  Kermit connected to the
+  proxy host at the port of the target host instead of the proxy port.  Commit
+  36668be5 introduced the bug in C-Kermit 11.0.501 of 2026.
+
+- [8]  When connecting to a server whose certificate was revoked by `CRL-FILE`
+  or `CRL-DIR`, C-Kermit reported "ok".  It now reports "certificate revoked".
+  Commit c88d9b85 introduced the bug in C-Kermit 8.0.200 of 2001.
+  
+- [8] When using OpenSSL 1.1.1 or older and the server couldn't load its cert
+  when RSA-CERT-FILE or DSA-CERT-FILE had been set twice, each time pointing to
+  a file holding a key and a cert, Kermit paired the first key with the second
+  cert.  Now it properly loads the pair from the second file.  Commit c88d9b85
+  introduced the bug in C-Kermit 8.0.200 of 2001.
+
+- [tests] Fixed fakeshadow.so for ppc64le.  Fixes #71.  Merged in the patch from
+  @mhjacks and then addressed some additional edge cases.
+
 # C-Kermit 11.1.522
 
 December 8, 2026

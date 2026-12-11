@@ -3585,7 +3585,7 @@ MAINNAME( argc, argv ) int argc; char **argv;
                 /* Without a certificate we cannot complete a START-TLS
                  * handshake.  Do not request or offer it in that case,
                  * so we never begin a handshake we cannot finish. */
-                if (!ssl_rsa_cert_file && !ssl_dsa_cert_file) {
+                if (!ssl_have_cert()) {
                     if ( TELOPT_DEF_S_ME_MODE(TELOPT_START_TLS) != TN_NG_MU )
                         TELOPT_DEF_S_ME_MODE(TELOPT_START_TLS) = TN_NG_RF;
                     if ( TELOPT_DEF_S_U_MODE(TELOPT_START_TLS) != TN_NG_MU )

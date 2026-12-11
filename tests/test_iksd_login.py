@@ -280,7 +280,9 @@ def _tls_login(wermit_path, fakeshadow, tmp_path, ssl_pki, listed,
 
     listed is the certificate the user's ~/.tlslogin holds.  method is
     "start-tls" for Telnet START_TLS, or "auth-ssl" for Telnet AUTH SSL
-    with START_TLS refused.  Returns the client result.
+    with START_TLS refused.  Returns the client result.  The client
+    connects to 127.0.0.1.  The IKSD presents a certificate for
+    127.0.0.1.
     """
     refuse = ("set telopt start-tls refused, "
               if method == "auth-ssl" else "")
@@ -289,8 +291,8 @@ def _tls_login(wermit_path, fakeshadow, tmp_path, ssl_pki, listed,
     (home / ".tlslogin").write_bytes(open(listed, "rb").read())
     init = tmp_path / "iksd.ini"
     init.write_text(
-        f"set authentication ssl rsa-cert-file {ssl_pki['server_crt']}\n"
-        f"set authentication ssl rsa-key-file {ssl_pki['server_key']}\n"
+        f"set authentication ssl rsa-cert-file {ssl_pki['ip_server_crt']}\n"
+        f"set authentication ssl rsa-key-file {ssl_pki['ip_server_key']}\n"
         f"set authentication ssl verify-file {ssl_pki['ca_crt']}\n"
         "set authentication ssl verify peer-cert\n")
     return _iksd_session(

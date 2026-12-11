@@ -10599,7 +10599,8 @@ ssl_auth() {
     tls_load_certs(ssl_ftp_ctx,ssl_ftp_con,0);
     SSL_set_fd(ssl_ftp_con,csocket);
     SSL_set_verify(ssl_ftp_con,ssl_verify_flag,NULL);
-    if (!ssl_apply_cipher_list(ssl_ftp_con)) {
+    if (!ssl_apply_cipher_list(ssl_ftp_con) ||
+        !ssl_apply_groups(ssl_ftp_con)) {
         SSL_free(ssl_ftp_con);
         ssl_ftp_con = NULL;
         return(ssl_ftp_active_flag = 0);
@@ -13761,7 +13762,8 @@ ssl_dataconn() {
         fprintf(stderr,"=>START SSL connect on DATA\n");
         fflush(stderr);
     }
-    if (SSL_connect(ssl_ftp_data_con) <= 0) {
+    if (!ssl_apply_groups(ssl_ftp_data_con) ||
+        SSL_connect(ssl_ftp_data_con) <= 0) {
         static char errbuf[1024];
         ckmakmsg(errbuf,1024,"ftp: SSL_connect DATA error: ",
                   ERR_error_string(ERR_get_error(),NULL),NULL,NULL);

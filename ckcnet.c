@@ -72,6 +72,7 @@ char *cknetv = "Network support, 11.1.515, 30 Oct 2026";
 #include "ckuusr.h"
 #ifdef CK_SSL
 #include "ck_ssl.h"
+extern char szTlsHostName[];            /* In ckuath.c */
 #endif /* CK_SSL */
 
 #ifdef CK_DNS_SRV
@@ -4146,7 +4147,7 @@ tcpsrv_open(name,lcl,nett) char * name; int * lcl; int nett;
             /* Without a certificate we cannot complete a START-TLS
              * handshake.  Do not request or offer it in that case,
              * so we never begin a handshake we cannot finish. */
-            if (!ssl_rsa_cert_file && !ssl_dsa_cert_file) {
+            if (!ssl_have_cert()) {
                 if ( TELOPT_DEF_S_ME_MODE(TELOPT_START_TLS) != TN_NG_MU )
                     TELOPT_DEF_S_ME_MODE(TELOPT_START_TLS) = TN_NG_RF;
                 if ( TELOPT_DEF_S_U_MODE(TELOPT_START_TLS) != TN_NG_MU )
@@ -5926,6 +5927,15 @@ _PROTOTYP(SIGTYP x25oobh, (int) );
         int isv4lit, isv6lit;
         struct in_addr t4chk;
         struct in6_addr t6chk;
+        char cnport[16];
+
+        /*
+          service->s_port is the port to connect to.  With an HTTP proxy
+          it is the proxy port.  svcbuf keeps the port of the host named
+          in SET HOST.
+        */
+        ckstrncpy(cnport,ckuitoa(ntohs((unsigned short)service->s_port)),
+                  sizeof(cnport));
 
         /* Don't print the "DNS Lookup" status when we have a literal IP
            address already, since we expect that step to complete
@@ -5955,12 +5965,12 @@ _PROTOTYP(SIGTYP x25oobh, (int) );
         dns = !isv4lit && !isv6lit;
 
 #ifdef RLOGCODE
-        ttyfd = ck_tcp_connect(namecopy, svcbuf, quiet, &got_addr,
+        ttyfd = ck_tcp_connect(namecopy, cnport, quiet, &got_addr,
                                &cn_addr, &cn_len,
                                (service->s_port ==
                                 htons((unsigned short)RLOGIN_PORT)));
 #else /* RLOGCODE */
-        ttyfd = ck_tcp_connect(namecopy, svcbuf, quiet, &got_addr,
+        ttyfd = ck_tcp_connect(namecopy, cnport, quiet, &got_addr,
                                &cn_addr, &cn_len, 0);
 #endif /* RLOGCODE */
         if (ttyfd < 0) {
@@ -6846,6 +6856,18 @@ _PROTOTYP(SIGTYP x25oobh, (int) );
                  uidbuf,
                  ttyfd
                  );
+#ifdef CK_SSL
+    /*
+      TLS checks the server certificate against the name given to SET
+      HOST and sends that name as SNI.  A reverse-DNS name is not an
+      authenticated name.  namecopy2 holds the SET HOST name when a DNS
+      SRV lookup replaced namecopy with an address.  After an HTTP proxy
+      CONNECT, namecopy holds the target host.
+    */
+    ckstrncpy(szTlsHostName,
+              namecopy2[0] ? namecopy2 : (namecopy[0] ? namecopy : ipaddr),
+              UIDBUFLEN+1);
+#endif /* CK_SSL */
 #endif /* CK_SECURITY */
 #ifdef CK_SSL
     if (ck_ssleay_is_installed()) {

@@ -1722,7 +1722,7 @@ struct stringint {                      /* String and (wide) integer */
 #define XYSSLVRF  10    /* SSL/TLS Verify flag */
 #define XYSSLDUM  11    /* SSL/TLS Dummy flag */
 #define XYSSLDCFL 12    /* SSL/TLS DSA Certs file */
-#define XYSSLDKFL 13    /* SSL/TLS DH Certs file */
+#define XYSSLDKFL 13    /* SSL/TLS DSA Key file */
 #define XYSSLDPFL 14    /* SSL/TLS DH Param file */
 #define XYSSLCRL  15    /* SSL/TLS CRL file */
 #define XYSSLCRLD 16    /* SSL/TLS CRL dir */
@@ -1732,6 +1732,8 @@ struct stringint {                      /* String and (wide) integer */
 #define XYSSLDCCF 20    /* SSL/TLS DSA Certs Chain File */
 #define XYSSLRCCF 21    /* SSL/TLS RSA Certs Chain File */
 #define XYSSLMINV 22    /* SSL/TLS Minimum protocol version */
+#define XYSSLCERT 23    /* SSL/TLS Certificate and key entry */
+#define XYSSLGRP  24    /* SSL/TLS Key exchange groups */
 
 /* The following must be powers of 2 for a bit mask */
 

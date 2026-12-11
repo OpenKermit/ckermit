@@ -15115,11 +15115,38 @@ sho_auth(cx) int cx;
             printf(" DSA Certs Chain file: %s\n",ssl_dsa_cert_chain_file?
                   ssl_dsa_cert_chain_file:"(none)");
             if (++n > cmd_rows - 3) { if (!askmore()) return(0); else n = 0; }
-            printf(" DH Key file: %s\n",ssl_dh_key_file?
-                  ssl_dh_key_file:"(none)");
+            printf(" DSA Key file: %s\n",ssl_dsa_key_file?
+                  ssl_dsa_key_file:"(none)");
             if (++n > cmd_rows - 3) { if (!askmore()) return(0); else n = 0; }
             printf(" DH Param file: %s\n",ssl_dh_param_file?
                   ssl_dh_param_file:"(none)");
+            {
+            int ci;
+
+            if (ssl_cert_count == 0) {
+                if (++n > cmd_rows - 3) {
+                    if (!askmore()) return(0); else n = 0;
+                }
+                printf(" Certificates: (none)\n");
+            }
+            for (ci = 0; ci < ssl_cert_count; ci++) {
+                char keytype[64];
+
+                if (!ssl_cert_key_type(ssl_cert_files[ci],keytype,
+                                       sizeof(keytype)))
+                  ckstrncpy(keytype,"no certificate",sizeof(keytype));
+                if (++n > cmd_rows - 3) {
+                    if (!askmore()) return(0); else n = 0;
+                }
+                printf(" Certificate %d: %s (%s)\n",ci + 1,ssl_cert_files[ci],
+                       keytype);
+                if (++n > cmd_rows - 3) {
+                    if (!askmore()) return(0); else n = 0;
+                }
+                printf("   Key file: %s\n",ssl_cert_key_files[ci] ?
+                       ssl_cert_key_files[ci] : "(certificate file)");
+            }
+            }
             if (++n > cmd_rows - 3) { if (!askmore()) return(0); else n = 0; }
             printf(" CRL file: %s\n",ssl_crl_file?
                   ssl_crl_file:"(none)");
@@ -15135,6 +15162,9 @@ sho_auth(cx) int cx;
             if (++n > cmd_rows - 3) { if (!askmore()) return(0); else n = 0; }
             printf(" Verify dir: %s\n",ssl_verify_dir?
                   ssl_verify_dir:"(none)");
+            if (++n > cmd_rows - 3) { if (!askmore()) return(0); else n = 0; }
+            printf(" Groups: %s\n",ssl_groups_list ? ssl_groups_list :
+                   "(library default)");
             if (++n > cmd_rows - 3) { if (!askmore()) return(0); else n = 0; }
             printf(" Cipher list: %s%s\n",ssl_effective_cipher_list(),
                    ssl_cipher_list ? "" :
