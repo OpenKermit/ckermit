@@ -1,5 +1,12 @@
 # OpenKermit C-Kermit Changelog
 
+# C-Kermit 11.1.524
+
+December 11, 2026
+
+Fixed one of the new tests, which incorrectly failed with a library default KEX
+list that differed from the OpenSSL upstream, as on Fedora.
+
 # C-Kermit 11.1.523
 
 December 10, 2026
