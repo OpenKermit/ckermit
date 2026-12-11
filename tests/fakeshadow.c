@@ -16,9 +16,10 @@
   changing the root.  IKSD can then run an anonymous login without root
   access.
 
-  FAKESHADOW_SYSLOG, when set, names a log file.  syslog() and
-  __syslog_chk() append each message to that file as one line instead of
-  sending the message to the system log.
+  FAKESHADOW_SYSLOG, when set, names a log file.  syslog(),
+  __syslog_chk(), __syslogieee128() and __syslog_chkieee128() append
+  each message to that file as one line instead of sending the message
+  to the system log.
 
   fopen() and fopen64() open FAKESHADOW_IKSDCONF, when set, in place of
   FAKESHADOW_IKSDPATH.  FAKESHADOW_IKSDPATH is the IKSD configuration
@@ -197,36 +198,38 @@ log_message(int pri, const char *fmt, va_list ap)
         real(pri, fmt, ap);
 }
 
-void
-syslog(int pri, const char *fmt, ...)
-{
-    va_list ap;
-
-    va_start(ap, fmt);
-    log_message(pri, fmt, ap);
-    va_end(ap);
-}
-
-void
-__syslog_chk(int pri, int flag, const char *fmt, ...)
-{
-    va_list ap;
-
-    (void)flag;
-    va_start(ap, fmt);
-    log_message(pri, fmt, ap);
-    va_end(ap);
-}
-
-#ifdef __LONG_DOUBLE_IEEE128__
-/* On ppc64le, where long double is IEEE-128 binary, glibc renames the
- * fortified syslog calls in binaries built with _FORTIFY_SOURCE to
- * __syslog_chkieee128, so an interposed syslog() or __syslog_chk()
- * never sees them.  Without this, the calls reach the real syslog and
- * FAKESHADOW_SYSLOG captures nothing.
+/*
+ * Each syslog entry point takes its symbol name from an asm label.
+ * glibc headers rename syslog() and __syslog_chk() under
+ * _FORTIFY_SOURCE and under the IEEE-128 long double ABI.  The asm
+ * labels give fakeshadow.so the same four symbols under every compiler
+ * setting.
+ *
+ * A fortified binary imports __syslog_chk instead of syslog.  On
+ * ppc64le, a binary built for the IEEE-128 long double ABI imports
+ * __syslogieee128 or __syslog_chkieee128.  Binaries on other platforms
+ * do not import the ieee128 symbols.
  */
+void fs_syslog(int pri, const char *fmt, ...) __asm__("syslog");
+void fs_syslog_chk(int pri, int flag, const char *fmt, ...)
+    __asm__("__syslog_chk");
+void fs_syslog_ieee128(int pri, const char *fmt, ...)
+    __asm__("__syslogieee128");
+void fs_syslog_chk_ieee128(int pri, int flag, const char *fmt, ...)
+    __asm__("__syslog_chkieee128");
+
 void
-__syslog_chkieee128(int pri, int flag, const char *fmt, ...)
+fs_syslog(int pri, const char *fmt, ...)
+{
+    va_list ap;
+
+    va_start(ap, fmt);
+    log_message(pri, fmt, ap);
+    va_end(ap);
+}
+
+void
+fs_syslog_chk(int pri, int flag, const char *fmt, ...)
 {
     va_list ap;
 
@@ -235,7 +238,27 @@ __syslog_chkieee128(int pri, int flag, const char *fmt, ...)
     log_message(pri, fmt, ap);
     va_end(ap);
 }
-#endif /* __LONG_DOUBLE_IEEE128__ */
+
+void
+fs_syslog_ieee128(int pri, const char *fmt, ...)
+{
+    va_list ap;
+
+    va_start(ap, fmt);
+    log_message(pri, fmt, ap);
+    va_end(ap);
+}
+
+void
+fs_syslog_chk_ieee128(int pri, int flag, const char *fmt, ...)
+{
+    va_list ap;
+
+    (void)flag;
+    va_start(ap, fmt);
+    log_message(pri, fmt, ap);
+    va_end(ap);
+}
 
 /* Return 1 if the PAM user is FAKESHADOW_USER. */
 static int

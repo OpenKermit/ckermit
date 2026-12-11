@@ -19,7 +19,7 @@ import threading
 
 import pytest
 
-from conftest import kermit_wait, TelnetTlsClient, scaled
+from conftest import kermit_wait, run_full, TelnetTlsClient, scaled
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PASSWORD = "s3cret-test"
@@ -53,12 +53,27 @@ def _elf_info(path):
     return machine, dynamic
 
 
+def build_fakeshadow(lib, flags=()):
+    """Compile fakeshadow.c into lib with cc and optional flags.
+
+    Return the subprocess.CompletedProcess of the cc run.
+    """
+    return subprocess.run(
+        ["cc", "-O1", "-shared", "-fPIC"] + list(flags)
+        + ["-o", str(lib), os.path.join(HERE, "fakeshadow.c"),
+           "-lcrypt", "-lpam", "-ldl"],
+        capture_output=True, text=True)
+
+
 @pytest.fixture(scope="session")
-def fakeshadow(tmp_path_factory, wermit_path, wermit_sanitized):
+def fakeshadow(request, tmp_path_factory, wermit_path, wermit_sanitized):
     """Build fakeshadow.so and return its path, or skip.
 
     Skips if wermit is statically linked or built for a different
     machine than cc, since LD_PRELOAD cannot load fakeshadow.so then.
+    If cc fails to build fakeshadow.so, the fixture skips in a default
+    run and fails under run_full().  A missing crypt.h or PAM header
+    can cause a build failure.
     """
     if wermit_sanitized:
         pytest.skip("LD_PRELOAD does not run with a sanitizer build")
@@ -68,12 +83,12 @@ def fakeshadow(tmp_path_factory, wermit_path, wermit_sanitized):
     if not dynamic:
         pytest.skip("LD_PRELOAD does not run with a static wermit")
     lib = tmp_path_factory.mktemp("fakeshadow") / "fakeshadow.so"
-    result = subprocess.run(
-        ["cc", "-O1", "-shared", "-fPIC", "-o", str(lib),
-         os.path.join(HERE, "fakeshadow.c"), "-lcrypt", "-lpam", "-ldl"],
-        capture_output=True, text=True)
+    result = build_fakeshadow(lib)
     if result.returncode != 0:
-        pytest.skip("cannot build fakeshadow.so: " + result.stderr[-200:])
+        msg = "cannot build fakeshadow.so: " + result.stderr[-200:]
+        if run_full(request.config):
+            pytest.fail(msg)
+        pytest.skip(msg)
     if _elf_info(str(lib))[0] != machine:
         pytest.skip("fakeshadow.so and wermit differ in machine type")
     return str(lib)
