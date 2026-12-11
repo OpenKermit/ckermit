@@ -266,15 +266,25 @@ char *ssl_rsa_cert_chain_file = NULL;
 char *ssl_rsa_key_file = NULL;
 char *ssl_dsa_cert_file = NULL;
 char *ssl_dsa_cert_chain_file = NULL;
-char *ssl_dh_key_file = NULL;
+char *ssl_dsa_key_file = NULL;
 char *ssl_crl_file = NULL;
 char *ssl_crl_dir = NULL;
 char *ssl_verify_file = NULL;
 char *ssl_verify_dir = NULL;
 char *ssl_dh_param_file = NULL;
 char *ssl_cipher_list = NULL;
+char *ssl_groups_list = NULL;           /* NULL: library default */
 int ssl_min_version = DEFAULT_MIN_VERSION;
 char *ssl_rnd_file = NULL;
+
+/*
+  SET AUTHENTICATION { SSL, TLS } CERTIFICATE entries.  Entries 0
+  through ssl_cert_count - 1 are in use.  A NULL entry in
+  ssl_cert_key_files means the private key is in the certificate file.
+*/
+char *ssl_cert_files[SSL_MAX_CERTS];
+char *ssl_cert_key_files[SSL_MAX_CERTS];
+int ssl_cert_count = 0;
 
 SSL_CTX *tls_ctx = NULL;
 SSL *tls_con = NULL;
@@ -301,10 +311,22 @@ extern int inserver;
 extern int debses;
 extern int accept_complete;
 extern char szHostName[], szUserNameRequested[], szUserNameAuthenticated[];
+extern char szTlsHostName[];
 
 _PROTOTYP(int X509_to_user,(X509 *, char *, int));
 
 static int verbosity = 0;               /* Message control */
+/*
+  Ask whether to continue after a problem with the server certificate.
+  Pass preface and prompt to uq_ok().  Return 1 when the user answers
+  Yes.  Return 0 for No, end of input, or an error.
+*/
+static int
+ssl_confirm(char * preface, char * prompt)
+{
+    return(uq_ok(preface, prompt, 3, NULL, 0) == 1);
+}
+
 static VOID
 setverbosity() {
     verbosity = ssl_verbose_flag;
@@ -530,6 +552,8 @@ X509_STORE_CTX *ctx;
     }
 
     ok = ssl_verify_crl(ok, ctx);
+    /* Refresh error in case ssl_verify_crl() set a CRL error on ctx. */
+    error = X509_STORE_CTX_get_error(ctx);
 
     if ( !ok ) {
         char prefix[1024];
@@ -570,11 +594,7 @@ X509_STORE_CTX *ctx;
                            "\n[",ckitoa(depth),"] Certificate Issuer=\n",issuer,
                            NULL,NULL,NULL);
 
-                ok = uq_ok(prefix,
-                           "Continue? (Y/N) ",
-                           3, NULL, 0);
-                if ( ok < 0 )
-                    ok = 0;
+                ok = ssl_confirm(prefix, "Continue? (Y/N) ");
                 goto return_time;
             }
             break;
@@ -608,7 +628,7 @@ X509_STORE_CTX *ctx;
                            X509_verify_cert_error_string(error),
                            "\nCertificate Issuer=\n",issuer,
                            NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
-                ok = uq_ok(prefix, "Continue (Y/N)", 3, NULL, 0);
+                ok = ssl_confirm(prefix, "Continue (Y/N)");
                 goto return_time;
             }
             break;
@@ -649,7 +669,7 @@ X509_STORE_CTX *ctx;
                            "\nCertificate Subject=\n",subject,
                            "\n    notBefore=",ssl_err,
                            NULL,NULL,NULL,NULL,NULL,NULL);
-                ok = uq_ok(prefix, "Continue (Y/N)", 3, NULL, 0);
+                ok = ssl_confirm(prefix, "Continue (Y/N)");
             }
             break;
         case X509_V_ERR_CERT_HAS_EXPIRED:
@@ -691,7 +711,7 @@ X509_STORE_CTX *ctx;
                            "\nCertificate Subject=\n",subject,
                            "\n    notAfter=",ssl_err,
                            NULL,NULL,NULL,NULL,NULL,NULL);
-                ok = uq_ok(prefix, "Continue (Y/N)", 3, NULL, 0);
+                ok = ssl_confirm(prefix, "Continue (Y/N)");
             }
             break;
         case X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN:
@@ -736,16 +756,16 @@ X509_STORE_CTX *ctx;
                            X509_verify_cert_error_string(error),
                            "\nCertificate Issuer=\n",issuer,
                            NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
-                ok = uq_ok(prefix, "Continue (Y/N)", 3, NULL, 0);
+                ok = ssl_confirm(prefix, "Continue (Y/N)");
 #ifdef NT
                 if (ok) {
                     /* if the user decides to accept the certificate
                      * offer to store it for future connections in
                      * the user's private store
                      */
-                    ok = uq_ok(
+                    ok = ssl_confirm(
   "Do you wish to store the certificate to verify future connections?",
-                               "Continue (Y/N)", 3, NULL, 0);
+                                     "Continue (Y/N)");
                     if (ok)
                         ck_X509_save_cert_to_user_store(xs);
                 }
@@ -796,7 +816,7 @@ X509_STORE_CTX *ctx;
                            X509_verify_cert_error_string(error),
                            "\nCertificate Subject=\n",subject,
                            NULL,NULL,NULL,NULL,NULL,NULL,NULL,NULL);
-                ok = uq_ok(prefix, "Continue (Y/N)", 3, NULL, 0);
+                ok = ssl_confirm(prefix, "Continue (Y/N)");
             }
             break;
         }
@@ -1417,6 +1437,12 @@ int verbose;
         cipher_list="<NULL>";
     printf("[TLS - %s",buf);
     ssl_display_comp(sslc);
+    {
+        const char * group = ssl_negotiated_group(sslc);
+
+        if (group && group[0])
+            printf("Key exchange group: %s\r\n", group);
+    }
 
     if ( server ) {
         cipher_list=SSL_get_shared_ciphers(sslc,buf,512);
@@ -1482,12 +1508,298 @@ ssl_passwd_callback(buf,len,rwflag,userdata)
 }
 
 
-/* Attempts to load certificate data into the TLS context structures */
-/* Returns 1 on success; 0 on failure */
+/*
+  Add the certificates from the PEM file at path to the chain for the
+  current certificate.  Operate on con when con is not NULL.  Otherwise
+  operate on ctx.  The most recent certificate loaded into con or ctx is
+  the current certificate.  The file at path may contain only
+  intermediate certificates, or the current certificate followed by
+  intermediate certificates.  Skip any certificate in path that matches
+  the current certificate.
+
+  Ignore PEM blocks of other types, such as private keys.
+
+  On success, preserve the OpenSSL error queue.  On failure, leave the
+  OpenSSL errors on the queue.
+
+  Return 1 on success.  Return 0 when path cannot be read, contains no
+  certificates, or contains a certificate block that fails to parse.
+*/
+static int
+ssl_use_chain_file(SSL_CTX * ctx, SSL * con, const char * path)
+{
+    BIO * in;
+    X509 * x;
+    X509 * leaf;
+    unsigned long err;
+    int n = 0, ok = 1, added;
+
+    if ((!ctx && !con) || !path || !path[0])
+        return(0);
+    if (!(in = BIO_new_file(path, "r")))
+        return(0);
+    leaf = con ? SSL_get_certificate(con) : SSL_CTX_get0_certificate(ctx);
+    ERR_set_mark();
+    while ((x = PEM_read_bio_X509(in, NULL, NULL, NULL)) != NULL) {
+        n++;
+        if (!leaf || X509_cmp(x, leaf) != 0) {
+            added = con ? SSL_add1_chain_cert(con, x) :
+                SSL_CTX_add1_chain_cert(ctx, x);
+            if (!added)
+                ok = 0;
+        }
+        X509_free(x);
+        if (!ok)
+            break;
+    }
+    BIO_free(in);
+    /*
+      PEM_read_bio_X509() reports PEM_R_NO_START_LINE at end of file.  Any
+      other last error means a certificate block failed to parse.
+    */
+    err = ERR_peek_last_error();
+    if (ok && err && !(ERR_GET_LIB(err) == ERR_LIB_PEM &&
+                       ERR_GET_REASON(err) == PEM_R_NO_START_LINE))
+        ok = 0;
+    if (ok && n > 0)
+        ERR_pop_to_mark();
+    debug(F111,"ssl_use_chain_file",path,n);
+    return(ok && n > 0);
+}
+
+/*
+  Load the chain file path for the current certificate of con or ctx.
+  On failure, print an error and set *chainok to 0.
+*/
+static VOID
+ssl_load_chain(SSL_CTX * ctx, SSL * con, const char * path,
+               const char * type, int * chainok)
+{
+    if (ssl_debug_flag)
+        printf("Loading %s Certificate Chain into SSL\r\n", type);
+    if (!ssl_use_chain_file(ctx, con, path)) {
+        *chainok = 0;
+        if (!quiet || ssl_debug_flag)
+            printf("Error loading certificate chain from %s\r\n", path);
+    }
+}
+
+/*
+  Add a CERTIFICATE entry.  cert names the certificate file.  key names
+  the private key file.  A NULL or empty key means the private key is in
+  cert.
+
+  Return 1 on success.  Return 0 when the list already contains
+  SSL_MAX_CERTS entries, cert is NULL or empty, or memory allocation
+  fails.
+*/
+int
+ssl_add_cert(char * cert, char * key)
+{
+    int i = ssl_cert_count;
+
+    if (!cert || !cert[0] || i >= SSL_MAX_CERTS)
+        return(0);
+    makestr(&ssl_cert_files[i], cert);
+    if (key && key[0])
+        makestr(&ssl_cert_key_files[i], key);
+    if (!ssl_cert_files[i] || (key && key[0] && !ssl_cert_key_files[i])) {
+        makestr(&ssl_cert_files[i], NULL);
+        makestr(&ssl_cert_key_files[i], NULL);
+        return(0);
+    }
+    ssl_cert_count++;
+    return(1);
+}
+
+/*
+  Return 1 when RSA-CERT-FILE, DSA-CERT-FILE, or at least one
+  CERTIFICATE entry is configured.  Return 0 otherwise.
+*/
+int
+ssl_have_cert(void)
+{
+    return((ssl_rsa_cert_file || ssl_dsa_cert_file || ssl_cert_count > 0)
+           ? 1 : 0);
+}
+
+/* Remove all CERTIFICATE entries. */
+VOID
+ssl_clear_certs(void)
+{
+    int i;
+
+    for (i = 0; i < ssl_cert_count; i++) {
+        makestr(&ssl_cert_files[i], NULL);
+        makestr(&ssl_cert_key_files[i], NULL);
+    }
+    ssl_cert_count = 0;
+}
+
+/*
+  Copy the key type name of the first certificate in the PEM file at
+  path into buf.  len is the size of buf in bytes.  Key type names
+  include "RSA", "EC", "ED25519", and "ML-DSA-65".  Certificates with
+  the same key type name occupy the same OpenSSL certificate slot.
+
+  Preserve the OpenSSL error queue.
+
+  Return 1 on success.  Return 0 with buf set to the empty string when
+  path contains no readable certificate.
+*/
+int
+ssl_cert_key_type(const char * path, char * buf, int len)
+{
+    BIO * in;
+    X509 * x;
+    EVP_PKEY * pkey;
+    const char * name = NULL;
+    int ok = 0;
+
+    if (!buf || len < 1)
+        return(0);
+    buf[0] = '\0';
+    if (!path || !path[0])
+        return(0);
+    ERR_set_mark();
+    if ((in = BIO_new_file(path, "r")) != NULL) {
+        x = PEM_read_bio_X509(in, NULL, NULL, NULL);
+        BIO_free(in);
+    } else {
+        x = NULL;
+    }
+    ERR_pop_to_mark();
+    if (!x)
+        return(0);
+    if ((pkey = X509_get_pubkey(x)) != NULL) {
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L && !defined(LIBRESSL_VERSION_NUMBER)
+        name = EVP_PKEY_get0_type_name(pkey);
+#else
+        switch (EVP_PKEY_base_id(pkey)) {
+          case EVP_PKEY_RSA: name = "RSA"; break;
+#ifdef EVP_PKEY_RSA_PSS
+          case EVP_PKEY_RSA_PSS: name = "RSA-PSS"; break;
+#endif /* EVP_PKEY_RSA_PSS */
+          case EVP_PKEY_DSA: name = "DSA"; break;
+          case EVP_PKEY_EC: name = "EC"; break;
+#ifdef EVP_PKEY_ED25519
+          case EVP_PKEY_ED25519: name = "ED25519"; break;
+#endif /* EVP_PKEY_ED25519 */
+#ifdef EVP_PKEY_ED448
+          case EVP_PKEY_ED448: name = "ED448"; break;
+#endif /* EVP_PKEY_ED448 */
+          default: name = OBJ_nid2sn(EVP_PKEY_base_id(pkey)); break;
+        }
+#endif /* OPENSSL_VERSION_NUMBER */
+        if (name && name[0]) {
+            ckstrncpy(buf, (char *)name, len);
+            ok = 1;
+        }
+        EVP_PKEY_free(pkey);
+    }
+    X509_free(x);
+    return(ok);
+}
+
+/*
+  Load CERTIFICATE entry i into con when con is not NULL.  Otherwise
+  load into ctx.  Load the certificate, any following chain certificates
+  from the certificate file, and the private key.  The loaded chain
+  replaces any existing chain in the slot for the certificate's key
+  type.
+
+  Return 1 on success.  Return 0 on failure.
+*/
+static int
+ssl_load_cert_entry(SSL_CTX * ctx, SSL * con, int i)
+{
+    char * cert = ssl_cert_files[i];
+    char * key = ssl_cert_key_files[i] ? ssl_cert_key_files[i] : cert;
+    int rc;
+
+    if (ssl_debug_flag)
+        printf("Loading certificate %d into SSL\r\n", i + 1);
+    rc = con ? SSL_use_certificate_file(con, cert, X509_FILETYPE_PEM) :
+        SSL_CTX_use_certificate_file(ctx, cert, X509_FILETYPE_PEM);
+    if (!rc) {
+        if (!quiet || ssl_debug_flag)
+            printf("Error loading certificate from %s\r\n", cert);
+        return(0);
+    }
+    rc = con ? SSL_clear_chain_certs(con) : SSL_CTX_clear_chain_certs(ctx);
+    if (!rc || !ssl_use_chain_file(ctx, con, cert)) {
+        if (!quiet || ssl_debug_flag)
+            printf("Error loading certificate chain from %s\r\n", cert);
+        return(0);
+    }
+    rc = con ? SSL_use_PrivateKey_file(con, key, X509_FILETYPE_PEM) :
+        SSL_CTX_use_PrivateKey_file(ctx, key, X509_FILETYPE_PEM);
+    if (!rc) {
+        if (!quiet || ssl_debug_flag)
+            printf("Error loading key from %s\r\n", key);
+        return(0);
+    }
+    rc = con ? SSL_check_private_key(con) : SSL_CTX_check_private_key(ctx);
+    if (!rc) {
+        if (!quiet || ssl_debug_flag)
+            printf("Private key in %s does not match certificate in %s\r\n",
+                   key, cert);
+        return(0);
+    }
+    return(1);
+}
+
+/*
+  Load each CERTIFICATE entry into con when con is not NULL.  Otherwise
+  load into ctx.  Print a warning when an entry shares a key type with
+  RSA-CERT-FILE, DSA-CERT-FILE, or an earlier CERTIFICATE entry.
+  OpenSSL retains the last certificate loaded for each key type.
+
+  Return 1 when all entries load.  Return 0 otherwise.
+*/
+static int
+ssl_load_cert_entries(SSL_CTX * ctx, SSL * con)
+{
+    char types[SSL_MAX_CERTS + 2][64];
+    int ntypes = 0, i, j, ok = 1;
+
+    if (ssl_cert_count == 0)
+        return(1);
+    if (ssl_rsa_cert_file)
+        ssl_cert_key_type(ssl_rsa_cert_file, types[ntypes++], 64);
+    if (ssl_dsa_cert_file)
+        ssl_cert_key_type(ssl_dsa_cert_file, types[ntypes++], 64);
+    for (i = 0; i < ssl_cert_count; i++) {
+        ssl_cert_key_type(ssl_cert_files[i], types[ntypes], 64);
+        for (j = 0; types[ntypes][0] && j < ntypes; j++) {
+            if (!strcmp(types[j], types[ntypes])) {
+                if (!quiet || ssl_debug_flag)
+                    printf(
+                "Warning: %s replaces an earlier %s certificate\r\n",
+                           ssl_cert_files[i], types[ntypes]);
+                break;
+            }
+        }
+        ntypes++;
+        if (!ssl_load_cert_entry(ctx, con, i))
+            ok = 0;
+    }
+    return(ok);
+}
+
+/*
+  Load the configured certificates, keys, and server chain files.  Load
+  into con when con is not NULL.  Otherwise load into ctx.  When server
+  is nonzero, load each chain file for the certificate of the same type.
+  Load the CERTIFICATE entries last.
+
+  Return 1 on success.  Return 0 on failure.
+*/
 int
 tls_load_certs(SSL_CTX * ctx, SSL * con, int server)
 {
     int rc = 1;
+    int chainok = 1;
 
     if ( !ck_ssleay_is_installed() )
         return(0);
@@ -1514,7 +1826,11 @@ tls_load_certs(SSL_CTX * ctx, SSL * con, int server)
 
                 rc = SSL_use_PrivateKey_file(con, ssl_rsa_key_file,
                                                   X509_FILETYPE_PEM);
-                if (!rc)
+                /* OpenSSL 1.1.1 and older drop the certificate when
+                   the key does not match.  Reload the certificate
+                   before retrying the key. */
+                if (!rc && SSL_use_certificate_file(con, ssl_rsa_cert_file,
+                                                    X509_FILETYPE_PEM))
                     rc = SSL_use_PrivateKey_file(con, ssl_rsa_cert_file,
                                                       X509_FILETYPE_PEM);
                 if (!rc)
@@ -1532,6 +1848,9 @@ tls_load_certs(SSL_CTX * ctx, SSL * con, int server)
                     }
                 }
             }
+            if (rc && server && ssl_rsa_cert_chain_file)
+                ssl_load_chain(NULL, con, ssl_rsa_cert_chain_file, "RSA",
+                               &chainok);
         }
 
         if (ssl_dsa_cert_file) {
@@ -1547,18 +1866,22 @@ tls_load_certs(SSL_CTX * ctx, SSL * con, int server)
                             ssl_dsa_cert_file);
                 }
             } else {
-                if (!ssl_dh_key_file || !ssl_dh_key_file[0])
-                    makestr(&ssl_dh_key_file,ssl_dsa_cert_file);
-                rc = SSL_use_PrivateKey_file(con, ssl_dh_key_file,
+                if (!ssl_dsa_key_file || !ssl_dsa_key_file[0])
+                    makestr(&ssl_dsa_key_file,ssl_dsa_cert_file);
+                rc = SSL_use_PrivateKey_file(con, ssl_dsa_key_file,
                                                   X509_FILETYPE_PEM);
-                if (!rc)
+                /* OpenSSL 1.1.1 and older drop the certificate when
+                   the key does not match.  Reload the certificate
+                   before retrying the key. */
+                if (!rc && SSL_use_certificate_file(con, ssl_dsa_cert_file,
+                                                    X509_FILETYPE_PEM))
                     rc = SSL_use_PrivateKey_file(con, ssl_dsa_cert_file,
                                                       X509_FILETYPE_PEM);
                 if (!rc)
                 {
                     if ( !quiet || ssl_debug_flag ) {
                         printf("Error loading key from %s\r\n",
-                                ssl_dh_key_file);
+                                ssl_dsa_key_file);
                     }
                 } else {
                     rc = SSL_check_private_key(con);
@@ -1570,6 +1893,9 @@ tls_load_certs(SSL_CTX * ctx, SSL * con, int server)
                     }
                 }
             }
+            if (rc && server && ssl_dsa_cert_chain_file)
+                ssl_load_chain(NULL, con, ssl_dsa_cert_chain_file, "DSA",
+                               &chainok);
         }
     } else {
         if (ssl_rsa_cert_file) {
@@ -1589,7 +1915,12 @@ tls_load_certs(SSL_CTX * ctx, SSL * con, int server)
 
                 rc = SSL_CTX_use_PrivateKey_file(ctx, ssl_rsa_key_file,
                                                   X509_FILETYPE_PEM);
-                if (!rc)
+                /* OpenSSL 1.1.1 and older drop the certificate when
+                   the key does not match.  Reload the certificate
+                   before retrying the key. */
+                if (!rc &&
+                    SSL_CTX_use_certificate_file(ctx, ssl_rsa_cert_file,
+                                                 X509_FILETYPE_PEM))
                   rc = SSL_CTX_use_PrivateKey_file(ctx, ssl_rsa_cert_file,
                                                    X509_FILETYPE_PEM);
                 if (!rc) {
@@ -1604,6 +1935,9 @@ tls_load_certs(SSL_CTX * ctx, SSL * con, int server)
                     }
                 }
             }
+            if (rc && server && ssl_rsa_cert_chain_file)
+                ssl_load_chain(ctx, NULL, ssl_rsa_cert_chain_file, "RSA",
+                               &chainok);
         }
         if (ssl_dsa_cert_file) {
             if ( ssl_debug_flag )
@@ -1617,16 +1951,21 @@ tls_load_certs(SSL_CTX * ctx, SSL * con, int server)
                            ssl_dsa_cert_file);
                 }
             } else {
-                if (!ssl_dh_key_file || !ssl_dh_key_file[0])
-                    makestr(&ssl_dh_key_file,ssl_dsa_cert_file);
-                rc = SSL_CTX_use_PrivateKey_file(ctx, ssl_dh_key_file,
+                if (!ssl_dsa_key_file || !ssl_dsa_key_file[0])
+                    makestr(&ssl_dsa_key_file,ssl_dsa_cert_file);
+                rc = SSL_CTX_use_PrivateKey_file(ctx, ssl_dsa_key_file,
                                                   X509_FILETYPE_PEM);
-                if (!rc)
+                /* OpenSSL 1.1.1 and older drop the certificate when
+                   the key does not match.  Reload the certificate
+                   before retrying the key. */
+                if (!rc &&
+                    SSL_CTX_use_certificate_file(ctx, ssl_dsa_cert_file,
+                                                 X509_FILETYPE_PEM))
                   rc = SSL_CTX_use_PrivateKey_file(ctx, ssl_dsa_cert_file,
-                                                      X509_FILETYPE_PEM);
+                                                   X509_FILETYPE_PEM);
                 if (!rc) {
                     if ( ssl_debug_flag )
-                      printf("Error loading key from %s\r\n",ssl_dh_key_file);
+                      printf("Error loading key from %s\r\n",ssl_dsa_key_file);
                 } else {
                     rc = SSL_CTX_check_private_key(ctx);
                     if (!rc) {
@@ -1636,41 +1975,19 @@ tls_load_certs(SSL_CTX * ctx, SSL * con, int server)
                     }
                 }
             }
+            if (rc && server && ssl_dsa_cert_chain_file)
+                ssl_load_chain(ctx, NULL, ssl_dsa_cert_chain_file, "DSA",
+                               &chainok);
         }
     }
 
-    if (ssl_rsa_cert_chain_file && server) {
-        int skip1st = 0;
-        if (ssl_debug_flag)
-            printf("Loading RSA Certificate Chain into SSL\r\n");
-        if (!ckstrcmp(ssl_rsa_cert_chain_file,ssl_rsa_cert_file,-1,
-#ifdef OS2
-                       0
-#else
-                       1
-#endif /* OS2 */
-                       ))
-            skip1st = 1;
-        rc = SSL_CTX_use_certificate_chain_file(ctx,ssl_rsa_cert_chain_file);
-        if (!rc && ssl_debug_flag)
-                printf("Error loading RSA Certificate Chain into SSL\r\n");
-    }
-    if (ssl_dsa_cert_chain_file && server) {
-        int skip1st = 0;
-        if (ssl_debug_flag)
-            printf("Loading DSA Certificate Chain into SSL\r\n");
-        if (!ckstrcmp(ssl_dsa_cert_chain_file,ssl_dsa_cert_file,-1,
-#ifdef OS2
-                       0
-#else
-                       1
-#endif /* OS2 */
-                       ))
-            skip1st = 1;
-        rc = SSL_CTX_use_certificate_chain_file(ctx,ssl_dsa_cert_chain_file);
-        if (!rc && ssl_debug_flag)
-                printf("Error loading DSA Certificate Chain into SSL\r\n");
-    }
+    /* Loading a key clears the error queue in OpenSSL 1.1.1 and older.
+       Skip CERTIFICATE entries after a failure to preserve the first
+       error in the queue. */
+    if (!chainok)
+        rc = 0;
+    if (rc && !ssl_load_cert_entries(ctx, con))
+        rc = 0;
     return(rc);
 }
 
@@ -1737,6 +2054,133 @@ ssl_cipher_list_ok(list) char * list;
     SSL_CTX_free(ctx);
     ERR_clear_error();
     return(rc);
+}
+
+/*
+  Set the key exchange group list of con to list using OpenSSL group
+  list syntax.  OpenSSL 1.0.2 and 1.1.0 provide only the curve list API
+  for TLS 1.2 ECDHE curves.
+
+  Return 1 on success.  Return 0 when the library rejects list.  Return
+  -1 when the library provides neither API.
+*/
+static int
+ssl_set_groups(SSL * con, char * list)
+{
+#ifdef SSL_set1_groups_list
+    return(SSL_set1_groups_list(con, list) ? 1 : 0);
+#else
+#ifdef SSL_set1_curves_list
+    return(SSL_set1_curves_list(con, list) ? 1 : 0);
+#else
+    return(-1);
+#endif /* SSL_set1_curves_list */
+#endif /* SSL_set1_groups_list */
+}
+
+/*
+  Return 1 when at least one element of list is a group that con
+  accepts alone.  Elements are separated by ":" or "/".  Strip leading
+  "?" and "*" prefixes.  An element starting with "-" removes a group
+  and does not count.  Modifies the group list on con.  The caller must
+  pass a scratch SSL.
+*/
+static int
+ssl_groups_usable(SSL * con, char * list)
+{
+    char elem[64];
+    char * q;
+    size_t n;
+
+    while (*list) {
+        n = strcspn(list, ":/");
+        if (n > 0 && n < sizeof(elem)) {
+            memcpy(elem, list, n);
+            elem[n] = '\0';
+            for (q = elem; *q == '?' || *q == '*'; q++)
+                ;
+            if (*q && *q != '-' && ssl_set_groups(con, q) == 1)
+                return(1);
+        }
+        list += n;
+        if (*list)
+            list++;
+    }
+    return(0);
+}
+
+/*
+  Check list for SET AUTHENTICATION SSL GROUPS against a scratch SSL.
+
+  Return 1 when the library accepts list.  Return 0 when the library
+  rejects list.  Return -1 when the library has no group list API.
+  Return -2 when list names no group that the library supports.
+  OpenSSL 3.5 accepts "?NoSuchGroup" and fails every handshake.
+*/
+int
+ssl_groups_list_ok(char * list)
+{
+    SSL_CTX * ctx;
+    SSL * con;
+    int rc;
+
+    if (!list || !list[0])
+        return(0);
+    SSL_library_init();
+    if (!(ctx = SSL_CTX_new(SSLv23_client_method())))
+        return(0);
+    if (!(con = SSL_new(ctx))) {
+        SSL_CTX_free(ctx);
+        return(0);
+    }
+    rc = ssl_set_groups(con, list);
+    if (rc == 1 && !ssl_groups_usable(con, list))
+        rc = -2;
+    SSL_free(con);
+    SSL_CTX_free(ctx);
+    ERR_clear_error();
+    return(rc);
+}
+
+/*
+  Apply ssl_groups_list (SET AUTHENTICATION SSL GROUPS) to con.  When
+  ssl_groups_list is NULL, con keeps the library default.  Return 1 on
+  success.  Return 0 when the library rejects ssl_groups_list.  The
+  caller must not use con when ssl_apply_groups() returns 0.
+*/
+int
+ssl_apply_groups(SSL * con)
+{
+    if (!ssl_groups_list)
+        return(1);
+    if (ssl_set_groups(con, ssl_groups_list) == 1)
+        return(1);
+    debug(F110,"ssl_apply_groups rejected",ssl_groups_list,0);
+    if (!inserver)
+        printf("?Unusable group list \"%s\"\n",ssl_groups_list);
+    return(0);
+}
+
+/*
+  Return the name of the key exchange group that con negotiated, or
+  NULL.  OpenSSL 3.0 and later report the group.  Older OpenSSL
+  versions and LibreSSL return NULL.  A TLS 1.2 handshake with RSA key
+  transport has no group.
+*/
+const char *
+ssl_negotiated_group(SSL * con)
+{
+#if OPENSSL_VERSION_NUMBER >= 0x30200000L && !defined(LIBRESSL_VERSION_NUMBER)
+    return(SSL_get0_group_name(con));
+#else
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L && !defined(LIBRESSL_VERSION_NUMBER)
+    int id = SSL_get_negotiated_group(con);
+
+    return(id ? SSL_group_to_name(con, id) : NULL);
+#else
+    return(NULL);
+#endif /* OPENSSL_VERSION_NUMBER >= 0x30000000L */
+#endif /* OPENSSL_VERSION_NUMBER >= 0x30200000L */
 }
 
 /*
@@ -2358,7 +2802,7 @@ ssl_tn_init(mode) int mode;
             if (zchki(cert_filepath) > 0)
                 makestr(&ssl_dsa_cert_file,cert_filepath);
         }
-        if (ssl_dsa_cert_file && !ssl_dh_key_file) {
+        if (ssl_dsa_cert_file && !ssl_dsa_key_file) {
             /* we need to know the fullpath to the location of the
             * certificate that we will be running with as we cannot
             * be sure of the cwd when we are launched
@@ -2371,7 +2815,7 @@ ssl_tn_init(mode) int mode;
                 return(0);
             }
             if (zchki(cert_filepath) > 0)
-                makestr(&ssl_dh_key_file,cert_filepath);
+                makestr(&ssl_dsa_key_file,cert_filepath);
         }
         if (!ssl_crl_dir) {
             /* we need to know the fullpath to the location of the
@@ -2415,6 +2859,12 @@ ssl_tn_init(mode) int mode;
             dh = tmp_dh_cb(NULL,0,512);
             SSL_CTX_set_tmp_dh(ssl_ctx,dh);
             SSL_CTX_set_tmp_dh(tls_ctx,dh);
+#if OPENSSL_VERSION_NUMBER < 0x10100000L && defined(SSL_CTX_set_ecdh_auto)
+            /* OpenSSL 1.0.2 servers require ecdh_auto to offer ECDHE.
+               OpenSSL 1.1.0 and later enable ECDHE automatically. */
+            SSL_CTX_set_ecdh_auto(ssl_ctx, 1);
+            SSL_CTX_set_ecdh_auto(tls_ctx, 1);
+#endif
 #else
             /* OpenSSL 3+: temporary RSA/DH callbacks and raw DH/RSA APIs are
              * deprecated. Providers will provide appropriate ephemeral keys
@@ -2790,14 +3240,16 @@ ssl_tn_init(mode) int mode;
 #endif /* SSL_KRB5 */
 
     /* Send the host name (SNI) unless the host is an address literal */
-    if (mode == SSL_CLIENT && szHostName[0] && !ssl_hostisaddr(szHostName)) {
-        if (!SSL_set_tlsext_host_name(ssl_con, szHostName))
+    if (mode == SSL_CLIENT && szTlsHostName[0] &&
+        !ssl_hostisaddr(szTlsHostName)) {
+        if (!SSL_set_tlsext_host_name(ssl_con, szTlsHostName))
           debug(F100,"ssl_tn_init SSL_set_tlsext_host_name failed","",0);
-        if (!SSL_set_tlsext_host_name(tls_con, szHostName))
+        if (!SSL_set_tlsext_host_name(tls_con, szTlsHostName))
           debug(F100,"ssl_tn_init SSL_set_tlsext_host_name failed","",0);
     }
 
-    if (!ssl_apply_cipher_list(ssl_con) || !ssl_apply_cipher_list(tls_con)) {
+    if (!ssl_apply_cipher_list(ssl_con) || !ssl_apply_cipher_list(tls_con) ||
+        !ssl_apply_groups(ssl_con) || !ssl_apply_groups(tls_con)) {
         last_ssl_mode = -1;
         return(0);
     }
@@ -3108,7 +3560,8 @@ ssl_http_init(hostname) char * hostname;
                         krb5_d_srv ? krb5_d_srv : KRB5_SERVICE_NAME);
 #endif /* SSL_KRB5 */
 
-    if (!ssl_apply_cipher_list(tls_http_con))
+    if (!ssl_apply_cipher_list(tls_http_con) ||
+        !ssl_apply_groups(tls_http_con))
         return(0);
 
     ssl_verify_depth = -1;
@@ -3647,9 +4100,7 @@ show_hostname_warning(char *s1, char *s2)
               "\") does not match server's certificate (\"", s2, "\")",
               NULL,NULL,NULL,NULL,NULL,NULL,NULL);
     if (ssl_verify_flag)
-        ok = uq_ok(prefix,
-                    "Continue? (Y/N) ",
-                    3, NULL, 0);
+        ok = ssl_confirm(prefix, "Continue? (Y/N) ");
     else if (verbosity)
         printf("%s",prefix);
     return(ok);
@@ -3891,7 +4342,7 @@ ssl_get_server_finished(char *buf, int count)
 /*
   Check the server certificate on ssl_con after the client's handshake
   for the Telnet AUTHENTICATION option.  With SSL_VERIFY_PEER, the
-  server must present a certificate for szHostName, or the user must
+  server must present a certificate for szTlsHostName, or the user must
   accept the warning.  Returns 0 to continue, -1 to fail.
 */
 static int
@@ -3903,10 +4354,10 @@ ssl_tn_check_server(VOID)
     if (!ssl_get_subject_name(ssl_con)) {
         if (ssl_verify_flag & SSL_VERIFY_FAIL_IF_NO_PEER_CERT)
           return(-1);
-        return(uq_ok("Warning: Server didn't provide a certificate",
-                     "Continue? (Y/N)", 3, NULL, 0) ? 0 : -1);
+        return(ssl_confirm("Warning: Server didn't provide a certificate",
+                           "Continue? (Y/N)") ? 0 : -1);
     }
-    return(ssl_check_server_name(ssl_con, szHostName) ? -1 : 0);
+    return(ssl_check_server_name(ssl_con, szTlsHostName) ? -1 : 0);
 }
 
 int
@@ -4381,8 +4832,9 @@ ck_tn_tls_negotiate(VOID)
                         return -1;
                     } else {
                         int ok;
-                        ok = uq_ok("Warning: Server didn't provide a certificate",
-                                   "Continue? (Y/N)", 3, NULL, 0);
+                        ok = ssl_confirm(
+                            "Warning: Server didn't provide a certificate",
+                            "Continue? (Y/N)");
                         if (!ok) {
                             if (tn_deb || debses)
                                 tn_debug("[TLS - FAILED]");
@@ -4394,7 +4846,7 @@ ck_tn_tls_negotiate(VOID)
                             return -1;
                         }
                     }
-                } else if (ssl_check_server_name(tls_con, szHostName)) {
+                } else if (ssl_check_server_name(tls_con, szTlsHostName)) {
                     if (tn_deb || debses)
                         tn_debug("[TLS - FAILED]");
                     else if ( verbosity )
@@ -4730,8 +5182,9 @@ ck_ssl_outgoing(fd) int fd;
                     } else {
                         char prmpt[1024];
                         int ok;
-                        ok = uq_ok("Warning: Server didn't provide a certificate",
-                                   "Continue? (Y/N)", 3, NULL, 0);
+                        ok = ssl_confirm(
+                            "Warning: Server didn't provide a certificate",
+                            "Continue? (Y/N)");
                         if (!ok) {
                             if (tn_deb || debses)
                                 tn_debug("[TLS - FAILED]");
@@ -4743,7 +5196,7 @@ ck_ssl_outgoing(fd) int fd;
                             return -1;
                         }
                     }
-                } else if (ssl_check_server_name(tls_con, szHostName)) {
+                } else if (ssl_check_server_name(tls_con, szTlsHostName)) {
                     if (tn_deb || debses)
                         tn_debug("[TLS - FAILED]");
                     else if ( verbosity )
@@ -4814,8 +5267,9 @@ ck_ssl_outgoing(fd) int fd;
                     } else {
                         char prmpt[1024];
                         int ok;
-                        ok = uq_ok("Warning: Server didn't provide a certificate",
-                                   "Continue? (Y/N)", 3, NULL, 0);
+                        ok = ssl_confirm(
+                            "Warning: Server didn't provide a certificate",
+                            "Continue? (Y/N)");
                         if (!ok) {
                             if (tn_deb || debses)
                                 tn_debug("[SSL - FAILED]");
@@ -4827,7 +5281,7 @@ ck_ssl_outgoing(fd) int fd;
                             return -1;
                         }
                     }
-                } else if (ssl_check_server_name(ssl_con, szHostName)) {
+                } else if (ssl_check_server_name(ssl_con, szTlsHostName)) {
                     if (tn_deb || debses)
                         tn_debug("[SSL - FAILED]");
                     else if ( verbosity )
@@ -4920,8 +5374,9 @@ ck_ssl_http_client(fd, hostname) int fd; char * hostname;
                     } else {
                         char prmpt[1024];
                         int ok;
-                        ok = uq_ok("Warning: Server didn't provide a certificate",
-                                   "Continue? (Y/N)", 3, NULL, 0);
+                        ok = ssl_confirm(
+                            "Warning: Server didn't provide a certificate",
+                            "Continue? (Y/N)");
                         if (!ok) {
                             if (tn_deb || debses)
                                 tn_debug("[TLS - FAILED]");

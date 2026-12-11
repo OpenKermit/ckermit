@@ -436,14 +436,12 @@ def test_ssl_client_rejects_plaintext_server(server_dir, wermit_tcp_loopback,
     assert str(server_dir) not in result.stdout
 
 
-def test_ssl_expired_certificate_warns_but_is_accepted(
+def test_ssl_expired_certificate_refused_without_answer(
         server_dir, wermit_tcp_loopback, ssl_pki):
-    """
-    Documents current (surprising) behavior rather than asserting an
-    ideal one: an expired server certificate is not outright rejected.
-    C-Kermit prints a warning and asks the user to confirm; since stdin
-    here isn't a terminal, it proceeds anyway instead of blocking or
-    refusing, so the connection still succeeds. See SSL_TEST_PLAN.md.
+    """Verify an expired server certificate is refused at end of input.
+
+    The client prints a warning and asks whether to continue.  With
+    empty stdin, the client refuses the connection.
     """
     session = wermit_tcp_loopback(
         server_dir,
@@ -466,9 +464,9 @@ def test_ssl_expired_certificate_warns_but_is_accepted(
     )
     session.wait_for_server_exit()
 
-    assert "certificate has expired" in result.stdout
-    assert_ok(result)
-    assert str(server_dir) in result.stdout
+    assert "certificate has expired" in result.stdout, result.stdout
+    assert result.returncode == 90, result.stdout
+    assert str(server_dir) not in result.stdout, result.stdout
 
 
 @pytest.mark.parametrize("protocol,raw_flag_label", [
@@ -711,6 +709,70 @@ def test_ssl_crl_file_check_succeeds(tmp_path, server_dir,
     assert "[TLS - OK]" in result.stdout
 
 
+def _write_revoking_crl(ssl_pki, crt_path, path):
+    """Write a current CRL from the test CA that revokes crt_path."""
+    import datetime
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    ca = x509.load_pem_x509_certificate(open(ssl_pki["ca_crt"], "rb").read())
+    key = serialization.load_pem_private_key(
+        open(ssl_pki["ca_key"], "rb").read(), password=None)
+    crt = x509.load_pem_x509_certificate(open(crt_path, "rb").read())
+    now = datetime.datetime.now(datetime.timezone.utc)
+    revoked = (x509.RevokedCertificateBuilder()
+               .serial_number(crt.serial_number)
+               .revocation_date(now - datetime.timedelta(hours=1))
+               .build())
+    crl = (x509.CertificateRevocationListBuilder()
+           .issuer_name(ca.subject)
+           .last_update(now - datetime.timedelta(days=1))
+           .next_update(now + datetime.timedelta(days=30))
+           .add_revoked_certificate(revoked)
+           .sign(key, hashes.SHA256()))
+    path.write_bytes(crl.public_bytes(serialization.Encoding.PEM))
+
+
+@pytest.mark.parametrize("verify,prefix", [
+    ("fail-if-no-peer-cert", "Error"), ("peer-cert", "Warning"),
+])
+def test_ssl_crl_revoked_server_reported(tmp_path, server_dir,
+                                         wermit_tcp_loopback, ssl_pki,
+                                         verify, prefix):
+    """Verify a client reports a revoked server certificate as revoked.
+
+    ssl_verify_crl() sets X509_V_ERR_CERT_REVOKED.  The client must
+    report X509_V_ERR_CERT_REVOKED instead of the prior verification
+    error.  With FAIL-IF-NO-PEER-CERT, the client refuses the
+    connection.
+    """
+    pytest.importorskip("cryptography")
+    crl = tmp_path / "ca.crl"
+    _write_revoking_crl(ssl_pki, ssl_pki["server_crt"], crl)
+    session = wermit_tcp_loopback(
+        server_dir,
+        protocol="tls",
+        setup_cmds=(
+            "set authentication ssl rsa-cert-file "
+            f"{ssl_pki['server_crt']}, "
+            "set authentication ssl rsa-key-file "
+            f"{ssl_pki['server_key']}"
+        ),
+    )
+    result = session.run_client(
+        "remote pwd",
+        protocol="tls",
+        setup_cmds=(
+            f"set authentication ssl verify-file {ssl_pki['ca_crt']}, "
+            f"set authentication ssl verify {verify}, "
+            f"set authentication ssl crl-file {crl}"
+        ),
+    )
+    session.wait_for_server_exit()
+    assert f"{prefix}: certificate revoked" in result.stdout, result.stdout
+    if verify == "fail-if-no-peer-cert":
+        assert str(server_dir) not in result.stdout, result.stdout
+
+
 def _write_long_subject_expired_cert(ssl_pki, crt_path, key_path):
     """Write an expired server cert whose subject prints to about 5 KB."""
     import datetime
@@ -769,7 +831,8 @@ def test_ssl_expired_long_subject_certificate(tmp_path, server_dir,
     )
     session.wait_for_server_exit()
     assert "certificate has expired" in result.stdout, result.stdout[-800:]
-    assert_ok(result)
+    # The client refuses the expired certificate at end of input.
+    assert result.returncode == 90, result.stdout[-800:]
 
 
 def test_telnet_starttls_debug_prints_finished_messages(
@@ -1104,7 +1167,8 @@ def test_ssl_server_name_matching(server_dir, wermit_tcp_loopback, ssl_pki,
     A wildcard matches only as the whole leftmost label of a name with
     more labels, so "*", "l*" and "*.*" do not match "localhost".  Case
     does not matter.  The commonName counts only without a dNSName.
-    An address matches an iPAddress entry, IPv4 or IPv6.
+    An address matches an iPAddress entry, IPv4 or IPv6.  With empty
+    stdin, the client refuses a name that does not match.
     """
     try:
         key, crt = _make_leaf(tmp_path, "names", subj, ssl_pki["ca_key"],
@@ -1123,11 +1187,14 @@ def test_ssl_server_name_matching(server_dir, wermit_tcp_loopback, ssl_pki,
         "remote pwd", protocol="ssl", host=host,
         setup_cmds="set authentication ssl verbose on, "
                    f"set authentication ssl verify-file {ssl_pki['ca_crt']}")
-    assert "[SSL - OK]" in result.stdout, result.stdout
     if match:
+        assert "[SSL - OK]" in result.stdout, result.stdout
         assert "does not match" not in result.stdout, result.stdout
+        assert str(server_dir) in result.stdout, result.stdout
     else:
         assert "does not match" in result.stdout, result.stdout
+        assert result.returncode == 90, result.stdout
+        assert str(server_dir) not in result.stdout, result.stdout
 
 
 def _permissive_openssl_conf(tmp_path):

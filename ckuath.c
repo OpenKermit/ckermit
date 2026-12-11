@@ -62,6 +62,14 @@ char *ckathv = "Authentication, 11.1.515, 30 Oct 2026";
 char szUserNameRequested[UIDBUFLEN+1];    /* for incoming connections */
 char szUserNameAuthenticated[UIDBUFLEN+1];/* for incoming connections */
 char szHostName[UIDBUFLEN+1];
+/*
+  szTlsHostName holds the name a TLS client checks against the server
+  certificate and sends as SNI.  ck_auth_init() sets szTlsHostName to
+  the hostname argument.  netopen() overwrites szTlsHostName with the
+  name given to SET HOST.  szHostName can hold a reverse-DNS name for
+  Kerberos instead.
+*/
+char szTlsHostName[UIDBUFLEN+1];
 char szUserName[UIDBUFLEN+1];
 static char szIP[16];
 static int  validUser = AUTH_REJECT;    /* User starts out invalid */
@@ -1251,7 +1259,7 @@ ck_tn_auth_request_ssl(int i)
      * authentication type requires, so do not offer it. */
     if (ck_ssleay_is_installed()
          && !tls_active_flag && !ssl_active_flag && ssl_initialized
-         && (ssl_rsa_cert_file || ssl_dsa_cert_file)
+         && ssl_have_cert()
          ) {
         if (TELOPT_ME_MODE(TELOPT_ENCRYPTION) != TN_NG_MU &&
              TELOPT_U_MODE(TELOPT_ENCRYPTION) != TN_NG_MU &&
@@ -13187,7 +13195,8 @@ XauKrb5Decode(inbuf, princ)
 
 /* C K _ A U T H _ I N I T
  * Initialize the Kerberos system for a pending connection
- *   hostname - a reverse DNS lookup of the hostname when possible
+ *   hostname - a reverse DNS lookup of the hostname when possible.
+ *              Also the TLS name until the caller sets szTlsHostName.
  *   ipaddr   - the ip address of the host
  *   username - the name the user wants to connect under not necessarily
  *              the same as principal
@@ -13230,6 +13239,7 @@ ck_auth_init( hostname, ipaddr, username, socket )
 
     ckstrncpy( szUserName, username, UIDBUFLEN );
     ckstrncpy( szHostName, hostname, UIDBUFLEN );
+    ckstrncpy( szTlsHostName, hostname, UIDBUFLEN );
     ckstrncpy( szIP, ipaddr, 16 );
     szUserNameRequested[0] = '\0';
     szUserNameAuthenticated[0] = '\0';

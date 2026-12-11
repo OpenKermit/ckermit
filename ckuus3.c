@@ -1573,17 +1573,22 @@ static struct keytab srpprmtab[] = {
 #endif /* CK_SRP */
 #ifdef CK_SSL
 static struct keytab ssltab[] = {
+    "ce",                XYSSLCERT, CM_INV|CM_ABR, /* Abbrev: certificate */
+    "cer",               XYSSLCERT, CM_INV|CM_ABR, /* Abbrev: certificate */
+    "cert",              XYSSLCERT, CM_INV|CM_ABR, /* Abbrev: certificate */
+    "certificate",       XYSSLCERT, 0,
     "certs-ok",          XYSSLCOK,  CM_INV,
     "cipher-list",       XYSSLCL,   0,
     "crl-dir",           XYSSLCRLD, 0,
     "crl-file",          XYSSLCRL,  0,
     "debug",             XYSSLDBG,  0,
-    "dh-key-file",       XYSSLDKFL, CM_INV,
+    "dh-key-file",       XYSSLDKFL, CM_INV, /* Alias for dsa-key-file */
     "dh-param-file",     XYSSLDPFL, 0,
     "dsa-cert-chain-file", XYSSLDCCF, 0,
     "dsa-cert-file",     XYSSLDCFL, 0,
     "dsa-key-file",      XYSSLDKFL, 0,
     "dummy",             XYSSLDUM,  CM_INV,
+    "groups",            XYSSLGRP,  0,
     "minimum-version",   XYSSLMINV, 0,
     "only",              XYSSLON,   CM_INV,
     "random-file",       XYSSLRND,  0,
@@ -13954,12 +13959,60 @@ case XYDEBU:                            /* SET DEBUG { on, off, session } */
                   return(z);
                 s = "";
                 switch (z) {
+                  case XYSSLCERT: {     /* SSL/TLS Certificate entry */
+                      char certbuf[CKMAXPATH + 1];
+
+                      y = cmifi("Certificate file, or nothing to remove all",
+                                "",&s,&x,xxstring);
+                      if (y == -3) {
+                          if ((y = cmcfm()) < 0)
+                            return(y);
+                          ssl_clear_certs();
+                          break;
+                      }
+                      if (y < 0)
+                        return(y);
+                      if (x) {
+                          printf("?Wildcards not allowed\n");
+                          return(-9);
+                      }
+                      s = brstrip(s);
+                      if (ckstrncpy(certbuf,s,sizeof(certbuf)) <
+                          (int)strlen(s)) {
+                          printf("?Filename too long\n");
+                          return(-9);
+                      }
+                      y = cmifi("Private key file, if not in certificate file",
+                                "",&s,&x,xxstring);
+                      if (y == -3) {
+                          s = "";
+                      } else if (y < 0) {
+                          return(y);
+                      } else if (x) {
+                          printf("?Wildcards not allowed\n");
+                          return(-9);
+                      }
+                      ckstrncpy(line,s,LINBUFSIZ);
+                      s = brstrip(line);
+                      if ((y = cmcfm()) < 0)
+                        return(y);
+                      if (ssl_cert_count >= SSL_MAX_CERTS) {
+                          printf("?At most %d certificates are allowed\n",
+                                 SSL_MAX_CERTS);
+                          return(-9);
+                      }
+                      if (!ssl_add_cert(certbuf,s)) {
+                          printf("?Out of memory\n");
+                          return(-9);
+                      }
+                      break;
+                  }
                   case XYSSLRCFL:       /* SSL/TLS RSA Certs file */
                   case XYSSLRCCF:       /* SSL/TLS RSA Certs Chain file */
                   case XYSSLRKFL:       /* SSL/TLS RSA Key File */
                   case XYSSLDCFL:       /* SSL/TLS DSA Certs file */
                   case XYSSLDCCF:       /* SSL/TLS DSA Certs Chain file */
-                  case XYSSLDKFL:       /* SSL/TLS DH Key File */
+                  case XYSSLDKFL:       /* SSL/TLS DSA Key File */
                   case XYSSLDPFL:       /* SSL/TLS DH Param File */
                   case XYSSLCRL:        /* SSL/TLS CRL File */
                   case XYSSLVRFF:       /* SSL/TLS Verify File */
@@ -14011,8 +14064,8 @@ case XYDEBU:                            /* SET DEBUG { on, off, session } */
                             ssl_dsa_cert_file = NULL;
                         } else if (s[0]) {
                             makestr(&ssl_dsa_cert_file,s);
-                            if (!ssl_dh_key_file)
-                              makestr(&ssl_dh_key_file,s);
+                            if (!ssl_dsa_key_file)
+                              makestr(&ssl_dsa_key_file,s);
                         }
                         break;
                       case XYSSLDCCF:   /* SSL/TLS DSA Certs Chain file */
@@ -14023,12 +14076,12 @@ case XYDEBU:                            /* SET DEBUG { on, off, session } */
                               makestr(&ssl_dsa_cert_chain_file,s);
                           }
                           break;
-                      case XYSSLDKFL:   /* SSL/TLS DH Key File */
-                        if (!s[0] && ssl_dh_key_file) {
-                            free(ssl_dh_key_file);
-                            ssl_dh_key_file = NULL;
+                      case XYSSLDKFL:   /* SSL/TLS DSA Key File */
+                        if (!s[0] && ssl_dsa_key_file) {
+                            free(ssl_dsa_key_file);
+                            ssl_dsa_key_file = NULL;
                         } else if (s[0]) {
-                            makestr(&ssl_dh_key_file,s);
+                            makestr(&ssl_dsa_key_file,s);
                         }
                         break;
                       case XYSSLDPFL:   /* SSL/TLS DH Param File */
@@ -14162,6 +14215,34 @@ case XYDEBU:                            /* SET DEBUG { on, off, session } */
                         return(-9);
                     }
                     makestr(&ssl_cipher_list,*s ? s : NULL);
+                    break;
+                  case XYSSLGRP:        /* SSL/TLS Key exchange groups */
+                    /* An empty list restores the library default. */
+                    if ((y = cmtxt(
+                    "Colon-delimited list of key exchange groups",
+                                   "",
+                                   &s,
+                                   xxstring
+                                   )
+                         ) < 0)
+                      return(y);
+                    if (*s) {
+                        switch (ssl_groups_list_ok(s)) {
+                          case 1:
+                            break;
+                          case -1:
+                            printf(
+                        "?This SSL library does not support group lists\n");
+                            return(-9);
+                          case -2:
+                            printf("?No group in \"%s\" is available\n",s);
+                            return(-9);
+                          default:
+                            printf("?Invalid group list \"%s\"\n",s);
+                            return(-9);
+                        }
+                    }
+                    makestr(&ssl_groups_list,*s ? s : NULL);
                     break;
                 }
                 break;
