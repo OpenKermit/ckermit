@@ -68,7 +68,7 @@ jobs:
       # the builds without network support compiling.
       #
       # The first list runs on push to main. The second runs on pull
-      # requests. BSD builds run in separate jobs.
+      # requests. Fedora and BSD builds run in separate jobs.
       matrix:
         include: >-
           ${{ fromJson(inputs.matrix || (github.event_name == 'push' && '[
@@ -317,6 +317,61 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
         run: pytest -rs --full --durations=25 --log-level=INFO -n 4
+
+  # Build and test against Fedora's libraries.  Fedora's crypto policy
+  # changes the OpenSSL defaults, such as the TLS group list.  The latest
+  # tag follows the current Fedora release.  Release runs skip this job.
+  #
+  # The job runs in a container on the Ubuntu runner.  --init reaps
+  # orphaned processes.  Docker disables IPv6 by default, and the sysctl
+  # enables ::1 for the IPv6 tests.
+  fedora-x86_64:
+    if: ${{ !inputs.upload-artifact }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: fedora:latest
+      options: --init --sysctl net.ipv6.conf.all.disable_ipv6=0
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install dependencies
+        run: |
+          dnf -y install --setopt=install_weak_deps=False \
+            gcc make pkgconf-pkg-config openssl openssl-devel pam-devel \
+            zlib-ng-compat-devel ncurses-devel libxcrypt-devel \
+            check-devel python3-pytest python3-pytest-xdist \
+            python3-pytest-timeout python3-pyftpdlib lrzsz procps-ng \
+            net-tools shadow-utils util-linux
+
+      # Container steps run as root.  Root bypasses the file permission
+      # checks that some tests rely on, so build and test as a regular
+      # user.  The SET LINE tests need a writable /var/lock.  It is a
+      # symlink to /run/lock, and the image lacks that directory.
+      - name: Set up unprivileged user
+        run: |
+          useradd -m kermit
+          chown -R kermit: .
+          install -d -m 1777 /run/lock
+
+      - name: Build
+        run: runuser -u kermit -- make -j4 linux+ssl
+
+      - name: Verify binary runs
+        run: |
+          runuser -u kermit -- ./wermit -H -Y -Q -C \
+            "set command more-prompting off, show version, quit"
+
+      - name: C unit tests
+        run: runuser -u kermit -- make check
+
+      # runuser keeps the HOME of the root user, so set HOME here.
+      - name: Python test suite
+        env:
+          KERMIT_TEST_DEBUG_LOOPBACK: 1
+        run: |
+          runuser -u kermit -- env HOME=/home/kermit \
+            pytest -rs --full --durations=25 --log-level=INFO -n 8
 
   # FreeBSD/NetBSD/OpenBSD have no native GitHub-hosted runner, so these
   # boot a QEMU VM inside the ubuntu-latest runner via vmactions.
