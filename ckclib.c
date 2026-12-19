@@ -148,16 +148,9 @@ ckstrncpy(dest,src,len) char * dest, * src; int len;
         if (dest) *dest = NUL;
         return(0);
     }
-#ifndef NOCKSTRNCPY
     for (i = 0; src[i] && (i < len-1); i++) /* Args OK, copy */
       dest[i] = src[i];
     dest[i] = NUL;
-#else
-    i = strlen(src);
-    if (i > len) i = len;
-    strncpy(dest,src,i);
-    dest[len] = NUL;
-#endif /* NOCKSTRNCPY */
     return(i);
 }
 
@@ -183,44 +176,14 @@ ckstrncat(dest,src,len) char * dest, * src; int len;
 #endif /* CK_ANSIC */
 {
     register int i, j;
-#ifdef NOCKSTRNCPY
-    register char * s1, * s2;
-#endif /* NOCKSTRNCPY */
     if (len < 1 || !src || !dest) {     /* Nothing or nowhere to copy */
         if (dest) *dest = NUL;
         return(0);
     }
-#ifndef NOCKSTRNCPY
     /* Args OK, copy */
     for (i = 0, j = (int)strlen(dest); src[i] && (i < len-j-1); i++)
       dest[i+j] = src[i];
     dest[i+j] = NUL;
-#else
-    j = 0;
-    s1 = dest;
-    while (*s1++) j++;                  /* j = strlen(dest); */
-    s1--;                               /* (back up over NUL) */
-
-    i = 0;
-    s2 = (char *)src;
-    while (*s2++) i++;                  /* i = strlen(src); */
-
-    if (i > (len-j))
-      i = len - j;
-    if (i <= 0)
-      return(0);
-
-#ifdef COMMENT
-    strncpy(&dest[j],src,i);
-#else
-    j = i;                              /* This should be a bit faster...    */
-    s2 = (char *)src;                  /* depends on strcpy implementation; */
-    while ((*s1++ = *s2++) && j--)      /* at least it shouldn't be slower.  */
-      ;
-    dest[len-1] = NUL;                  /* In case of early exit. */
-#endif /* COMMENT */
-
-#endif /* NOCKSTRNCPY */
     return(i);
 }
 

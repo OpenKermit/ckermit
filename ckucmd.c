@@ -68,7 +68,7 @@ int cmdmsk = 255;                       /* 31 Dec 2000 (was 127) */
 
 _PROTOTYP( int nlookup, (struct keytab [], char *, int, int *) );
 _PROTOTYP( int unhex, (char) );
-_PROTOTYP( static VOID cmdclrscn, (void) );
+_PROTOTYP( static int cmdclrscn, (void) );
 _PROTOTYP( static int cmdqodd, (char *, char *) );
 
 #ifdef CKLEARN
@@ -6434,6 +6434,7 @@ gtword(brk) int brk;
     int bracelvl = 0;                   /* nested brace counter [jrs] */
     int iscontd = 0;                    /* Flag for continuation */
     int realtty = 0;                    /* Stdin is really a tty */
+    int editing = 0;                    /* Editing keys are active */
     char firstnb  = NUL;
     char lastchar = NUL;
     char prevchar = NUL;
@@ -6685,6 +6686,17 @@ CMDIRPARSE:
 /* Now we have the next character */
 
         isesc = (c == ESC);             /* A real ESC? */
+/*
+  Help, completion, editing, and history work only at top level, since there
+  is no need for any of this within command files and macros.  Even if at top
+  level, skip this if the character was fetched from the reparse or recall
+  buffer, or if stdin is redirected.
+*/
+        editing = (xcmdsrc == 0         /* Only at top level */
+#ifndef NOSPL
+                   || askflag           /* or user is typing ASK response */
+#endif /* NOSPL */
+                   ) && chsrc != 0 && realtty; /* from the real keyboard */
 
         if (!firstnb && c > SP) {       /* First nonblank */
             firstnb = (char)c;
@@ -6736,8 +6748,10 @@ CMDIRPARSE:
                   quote = 1;            /* Flag it if not in a comment */
                 break;
               case FF:                  /* Formfeed. */
-                c = NL;                 /* Replace with newline */
-                cmdclrscn();            /* Clear the screen */
+                if (!editing) {         /* If typed, it's handled below */
+                    c = NL;             /* Replace with newline */
+                    cmdclrscn();        /* Clear the screen */
+                }
                 break;
               case HT:                  /* Horizontal Tab */
                 if (comment)            /* If in comment, */
@@ -6943,16 +6957,9 @@ CMDIRPARSE:
             }
 /*
   This section handles interactive help, completion, editing, and history.
-  Rearranged as a switch statement executed only if we're at top level since
-  there is no need for any of this within command files and macros: Aug 2000.
-  Jun 2001: Even if at top level, skip this if the character was fetched from
-  the reparse or recall buffer, or if stdin is redirected.
+  See above for when it applies.
 */
-            if ((xcmdsrc == 0           /* Only at top level */
-#ifndef NOSPL
-                || askflag              /* or user is typing ASK response */
-#endif /* NOSPL */
-                 ) && chsrc != 0 && realtty) { /* from the real keyboard */
+            if (editing) {
 
 /* Use ANSI / VT100 up and down arrow keys for command recall.  */
 
@@ -7112,10 +7119,13 @@ CMDIRPARSE:
                     inword = 0;
                     return(cmflgs = -1);
 
+                  case FF:              /* ^L, clear screen and redisplay */
                   case RDIS: {          /* ^R, redisplay */
                       char *cpx; char cx;
                       *bp = NUL;
-                      printf("\n%s",cmprom);
+                      if (c != FF || cmdclrscn() < 0) /* If not cleared, */
+                        putchar(NL);    /* redisplay on a new line */
+                      printf("%s",cmprom);
                       cpx = cmdbuf;
                       while ((cx = *cpx++)) {
                           cmdecho(cx,0);
@@ -7783,9 +7793,9 @@ cmdconchk() {
 }
 /* #endif */ /* USE_ARROWKEYS */
 
-static VOID
-cmdclrscn() {                           /* Clear the screen */
-    ck_cls();
+static int
+cmdclrscn() {                           /* Clear the screen, < 0 if we can't */
+    return(ck_cls());
 }
 
 static VOID                             /* What to echo at end of command */

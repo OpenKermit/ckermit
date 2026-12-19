@@ -386,6 +386,7 @@ char *introtxt[] = {
 " . CTRL-W:      Delete the most recent word typed.",
 " . CTRL-U:      Delete the current line.",
 " . CTRL-R:      Redisplay the current line.",
+" . CTRL-L:      Clear the screen and redisplay the current line.",
 
 #ifdef CK_RECALL
 #ifdef OS2
