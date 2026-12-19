@@ -30,6 +30,7 @@ While typing commands, you may use the following special characters:
  . CTRL-W:      Delete the most recent word typed.
  . CTRL-U:      Delete the current line.
  . CTRL-R:      Redisplay the current line.
+ . CTRL-L:      Clear the screen and redisplay the current line.
  . CTRL-P:      Command recall - go backwards in command recall buffer.
  . CTRL-B:      Command recall - same as Ctrl-P.
  . CTRL-N:      Command recall - go forward in command recall buffer.
