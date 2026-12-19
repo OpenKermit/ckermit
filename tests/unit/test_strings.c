@@ -70,6 +70,225 @@ START_TEST(test_ckstrncat)
 }
 END_TEST
 
+/*
+  Buffer for the boundary tests.  The functions under test are told that
+  the buffer holds BNDLEN bytes or fewer.  The remaining bytes hold
+  BNDFILL and must not change.
+*/
+#define BNDLEN 8
+#define BNDSIZE 32
+#define BNDFILL 'X'
+
+static char bndbuf[BNDSIZE];
+
+/* Fill bndbuf with BNDFILL.  Store init at the start if not NULL. */
+static void
+bndinit(const char *init)
+{
+    memset(bndbuf, BNDFILL, sizeof(bndbuf));
+    if (init)
+      memcpy(bndbuf, init, strlen(init) + 1);
+}
+
+/* Fail if any byte of bndbuf at or after index start has changed. */
+static void
+bndcheck(int start)
+{
+    int i;
+
+    for (i = start; i < BNDSIZE; i++)
+      ck_assert_msg(bndbuf[i] == BNDFILL, "byte %d was overwritten", i);
+}
+
+START_TEST(test_ckstrncpy_bounds)
+{
+    static const char src[] = "abcdefghijkl";
+    char s[sizeof(src)], expect[BNDSIZE];
+    int len, slen, n, r;
+
+    // Every source length from empty to longer than the buffer,
+    // for every buffer length from 1 to BNDLEN.
+    for (len = 1; len <= BNDLEN; len++) {
+        for (slen = 0; slen < (int)sizeof(src); slen++) {
+            memcpy(s, src, slen);
+            s[slen] = '\0';
+            n = slen < len ? slen : len - 1;
+            memcpy(expect, src, n);
+            expect[n] = '\0';
+
+            bndinit(NULL);
+            r = ckstrncpy(bndbuf, s, len);
+            ck_assert_int_eq(r, n);
+            ck_assert_mem_eq(bndbuf, expect, n + 1);
+            bndcheck(n + 1);
+        }
+    }
+
+    // A negative length stores only a NUL at the start.
+    bndinit(NULL);
+    ck_assert_int_eq(ckstrncpy(bndbuf, "abc", -1), 0);
+    ck_assert_int_eq(bndbuf[0], '\0');
+    bndcheck(1);
+}
+END_TEST
+
+START_TEST(test_ckstrncat_bounds)
+{
+    static const char dst[] = "ABCDEFG";
+    static const char src[] = "abcdefghijkl";
+    char d[sizeof(dst)], s[sizeof(src)], expect[BNDSIZE];
+    int dlen, slen, n, r;
+
+    // Every dest length from empty to full (BNDLEN - 1), with every
+    // source length from empty to longer than the buffer.
+    for (dlen = 0; dlen < BNDLEN; dlen++) {
+        memcpy(d, dst, dlen);
+        d[dlen] = '\0';
+        for (slen = 0; slen < (int)sizeof(src); slen++) {
+            memcpy(s, src, slen);
+            s[slen] = '\0';
+            n = BNDLEN - 1 - dlen;
+            if (slen < n)
+              n = slen;
+            memcpy(expect, dst, dlen);
+            memcpy(expect + dlen, src, n);
+            expect[dlen + n] = '\0';
+
+            bndinit(d);
+            r = ckstrncat(bndbuf, s, BNDLEN);
+            ck_assert_int_eq(r, n);
+            ck_assert_mem_eq(bndbuf, expect, dlen + n + 1);
+            bndcheck(dlen + n + 1);
+        }
+    }
+
+    // A dest string that already exceeds len is unchanged.
+    bndinit("ABCDEFG");
+    ck_assert_int_eq(ckstrncat(bndbuf, "abc", 4), 0);
+    ck_assert_str_eq(bndbuf, "ABCDEFG");
+    bndcheck(8);
+
+    // A length of 0 or less empties dest.
+    bndinit("ABC");
+    ck_assert_int_eq(ckstrncat(bndbuf, "abc", 0), 0);
+    ck_assert_str_eq(bndbuf, "");
+    bndcheck(4);
+    bndinit("ABC");
+    ck_assert_int_eq(ckstrncat(bndbuf, "abc", -1), 0);
+    ck_assert_str_eq(bndbuf, "");
+    bndcheck(4);
+}
+END_TEST
+
+/*
+  Cases for ckmakmsg() and ckmakxmsg() with a buffer of BNDLEN bytes.
+  A NULL expect means that the buffer must not change.
+*/
+static const struct {
+    const char *s[4];
+    int r;
+    const char *expect;
+} msgcases[] = {
+    { { "a", "b", "c", "d" }, 4, "abcd" },
+    { { "ab", NULL, "", "cd" }, 4, "abcd" },
+    { { NULL, NULL, NULL, "a" }, 1, "a" },
+    { { "", "", "", "" }, 0, "" },
+    { { NULL, NULL, NULL, NULL }, 0, NULL },
+    // One piece of BNDLEN - 1, BNDLEN, and BNDLEN + 1 bytes
+    { { "abcdefg", NULL, NULL, NULL }, 7, "abcdefg" },
+    { { "abcdefgh", NULL, NULL, NULL }, -7, "abcdefg" },
+    { { "abcdefghi", NULL, NULL, NULL }, -7, "abcdefg" },
+    // The same totals split across pieces
+    { { "abcd", "efg", NULL, NULL }, 7, "abcdefg" },
+    { { "abcd", "efgh", NULL, NULL }, -7, "abcdefg" },
+    { { "abcd", "efghi", NULL, NULL }, -7, "abcdefg" },
+    { { "ab", "cd", "ef", "gh" }, -7, "abcdefg" },
+    // Pieces after the buffer is full
+    { { "abcdefg", "", NULL, "" }, 7, "abcdefg" },
+    { { "abcdefg", NULL, "", "h" }, -7, "abcdefg" },
+    // A truncated piece ends the message
+    { { "abcdefgh", "i", "j", "k" }, -7, "abcdefg" },
+};
+
+/* Check bndbuf and the result r against msgcases[i]. */
+static void
+msgcheck(int i, int r)
+{
+    ck_assert_msg(r == msgcases[i].r, "case %d returned %d", i, r);
+    if (!msgcases[i].expect) {
+        bndcheck(0);
+        return;
+    }
+    ck_assert_str_eq(bndbuf, msgcases[i].expect);
+    bndcheck((int)strlen(msgcases[i].expect) + 1);
+}
+
+START_TEST(test_ckmakmsg)
+{
+    const char *const *s;
+    int i;
+
+    for (i = 0; i < (int)(sizeof(msgcases) / sizeof(msgcases[0])); i++) {
+        s = msgcases[i].s;
+        bndinit(NULL);
+        msgcheck(i, ckmakmsg(bndbuf, BNDLEN, s[0], s[1], s[2], s[3]));
+    }
+
+    // A one-byte buffer holds only the NUL.
+    bndinit(NULL);
+    ck_assert_int_eq(ckmakmsg(bndbuf, 1, "a", "b", NULL, NULL), 0);
+    ck_assert_str_eq(bndbuf, "");
+    bndcheck(1);
+
+    // No destination, or a length of 0 or less
+    ck_assert_int_eq(ckmakmsg(NULL, BNDLEN, "a", "b", "c", "d"), 0);
+    bndinit(NULL);
+    ck_assert_int_eq(ckmakmsg(bndbuf, 0, "a", "b", "c", "d"), 0);
+    ck_assert_int_eq(ckmakmsg(bndbuf, -1, "a", "b", "c", "d"), 0);
+    bndcheck(0);
+}
+END_TEST
+
+START_TEST(test_ckmakxmsg)
+{
+    const char *const *s;
+    int i;
+
+    // The four pieces occupy the first, middle, and last arguments.
+    for (i = 0; i < (int)(sizeof(msgcases) / sizeof(msgcases[0])); i++) {
+        s = msgcases[i].s;
+        bndinit(NULL);
+        msgcheck(i, ckmakxmsg(bndbuf, BNDLEN,
+                              s[0], NULL, NULL, NULL, s[1], NULL,
+                              NULL, s[2], NULL, NULL, NULL, s[3]));
+    }
+
+    // All twelve arguments, in order
+    bndinit(NULL);
+    ck_assert_int_eq(ckmakxmsg(bndbuf, 13, "a", "b", "c", "d", "e", "f",
+                               "g", "h", "i", "j", "k", "l"), 12);
+    ck_assert_str_eq(bndbuf, "abcdefghijkl");
+    bndcheck(13);
+
+    // The last argument does not fit.
+    bndinit(NULL);
+    ck_assert_int_eq(ckmakxmsg(bndbuf, 12, "a", "b", "c", "d", "e", "f",
+                               "g", "h", "i", "j", "k", "l"), -11);
+    ck_assert_str_eq(bndbuf, "abcdefghijk");
+    bndcheck(12);
+
+    // No destination, or a length of 0 or less
+    ck_assert_int_eq(ckmakxmsg(NULL, BNDLEN, "a", "b", "c", "d", "e", "f",
+                               "g", "h", "i", "j", "k", "l"), 0);
+    bndinit(NULL);
+    ck_assert_int_eq(ckmakxmsg(bndbuf, 0, "a", "b", "c", "d", "e", "f",
+                               "g", "h", "i", "j", "k", "l"), 0);
+    ck_assert_int_eq(ckmakxmsg(bndbuf, -1, "a", "b", "c", "d", "e", "f",
+                               "g", "h", "i", "j", "k", "l"), 0);
+    bndcheck(0);
+}
+END_TEST
+
 START_TEST(test_cklower_ckupper)
 {
     char str1[] = "Hello World 123!";
@@ -345,6 +564,10 @@ Suite *strings_suite(void)
 
     tcase_add_test(tc_core, test_ckstrncpy);
     tcase_add_test(tc_core, test_ckstrncat);
+    tcase_add_test(tc_core, test_ckstrncpy_bounds);
+    tcase_add_test(tc_core, test_ckstrncat_bounds);
+    tcase_add_test(tc_core, test_ckmakmsg);
+    tcase_add_test(tc_core, test_ckmakxmsg);
     tcase_add_test(tc_core, test_cklower_ckupper);
     tcase_add_test(tc_core, test_chartostr);
     tcase_add_test(tc_core, test_ckstrcmp);

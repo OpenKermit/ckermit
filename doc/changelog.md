@@ -1,5 +1,17 @@
 # OpenKermit C-Kermit Changelog
 
+# C-Kermit 11.1.525
+
+Unreleased
+
+## Bugs Fixed
+
+- [7, 8] Fixed memory corruption and garbled strings when C-Kermit was built
+  with `-DNOCKSTRNCPY`.  No makefile target sets this undocumented option, so
+  default builds were not affected.  The option now has no effect.  Commit
+  d0f8b1da introduced the bug in C-Kermit 7.0.197 of 2000.  Commit c88d9b85
+  added another instance in C-Kermit 8.0.200 of 2001.
+
 # C-Kermit 11.1.524
 
 December 11, 2026
