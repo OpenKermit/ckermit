@@ -2,7 +2,7 @@
 
 # C-Kermit 11.1.525
 
-Unreleased
+December 22, 2026
 
 ## Behavior change
 
@@ -20,6 +20,20 @@ Unreleased
   default builds were not affected.  The option now has no effect.  Commit
   d0f8b1da introduced the bug in C-Kermit 7.0.197 of 2000.  Commit c88d9b85
   added another instance in C-Kermit 8.0.200 of 2001.
+
+- `make install` no longer fails when the parent of an install directory doesn't
+  exist.  Fixes #54.
+
+- `make install` with `DESTDIR` now creates the man page directory under
+  `DESTDIR`.
+
+- `make uninstall` now works on FreeBSD, where it quit without removing
+  anything, and on OpenBSD, where it could leave empty directories behind.  It
+  also no longer prints stray errors and `\c` on NetBSD.  Commit 7b4ce026
+  introduced the bug in C-Kermit 8.0.206 of 2002.
+
+- `make uninstall` now works on macOS, where it said `uninstall` was up to date
+  and removed nothing.
 
 # C-Kermit 11.1.524
 
