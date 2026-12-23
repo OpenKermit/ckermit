@@ -1412,17 +1412,18 @@ install:
 	rm -f UNINSTALL;\
 	exec 3>./UNINSTALL;\
 	echo "# C-Kermit UNINSTALL script" >&3;\
-	echo "# `date`\n" >&3;\
+	echo "# `date`" >&3;\
+	echo >&3;\
 	echo "CKVER=$(CKVER)" >&3;\
 	echo "PrN Uninstalling C-Kermit version $(CKVER)..." >&3;\
 	echo DESTDIR=$(DESTDIR);\
 	if test -n "$(DESTDIR)"; then\
 		if test -d $(DESTDIR); then\
-			echo  "$(DESTDIR) exists...\n";\
+			echo  "$(DESTDIR) exists...";\
 		else\
 			echo "Creating $(DESTDIR)...";\
 			DESTDIR=`echo $(DESTDIR) | sed 's!/*$$!!'`;\
-			mkdir $$DESTDIR  || exit 1;\
+			(umask 022; mkdir -p $$DESTDIR) || exit 1;\
 		fi;\
 		chmod 755 $(DESTDIR) || exit 1;\
 	fi;\
@@ -1441,7 +1442,7 @@ install:
 		echo  "$(DESTDIR)$(BINDIR) exists...";\
 	else\
 		echo "Creating $(DESTDIR)$(BINDIR)/...";\
-		mkdir     $(DESTDIR)$(BINDIR) || exit 1;\
+		(umask 022; mkdir -p $(DESTDIR)$(BINDIR)) || exit 1;\
 		chmod 755 $(DESTDIR)$(BINDIR);\
 	fi;\
 	rm -f $(DESTDIR)$(BINDIR)/kermit;\
@@ -1450,7 +1451,8 @@ install:
 	rm -f        $(DESTDIR)$(BINDIR)/kermit-sshsub;\
 	ln -s        $(DESTDIR)$(BINDIR)/kermit\
 		     $(DESTDIR)$(BINDIR)/kermit-sshsub || exit 1;\
-	echo 'set flag=f\nPrC Removing binaries' >&3;\
+	echo "set flag=f" >&3;\
+	echo "PrC Removing binaries" >&3;\
 	echo "RmF $(DESTDIR)$(BINDIR)/kermit-sshsub" >&3;\
 	echo "RmF $(DESTDIR)$(BINDIR)/kermit" >&3;\
 	if test -f ckermit.ini; then\
@@ -1479,19 +1481,21 @@ install:
 		if test -d $(DESTDIR)$(MANDIR); then\
 			echo  "$(DESTDIR)$(MANDIR) exists...";\
 		else\
-			echo "Creating $(MANDIR)...";\
-			mkdir $(MANDIR) || exit 1;\
-			chmod 755 $(MANDIR) || exit 1;\
+			echo "Creating $(DESTDIR)$(MANDIR)...";\
+			(umask 022; mkdir -p $(DESTDIR)$(MANDIR)) || exit 1;\
+			chmod 755 $(DESTDIR)$(MANDIR) || exit 1;\
 		fi;\
 		rm -f $(DESTDIR)$(MANDIR)/kermit.$(MANEXT);\
 		cp ckuker.nr $(DESTDIR)$(MANDIR)/kermit.$(MANEXT) || exit 1;\
 		chmod 644 $(DESTDIR)$(MANDIR)/kermit.$(MANEXT) || exit 1;\
-		echo 'set flag=f\nPrC Removing man pages' >&3;\
+		echo "set flag=f" >&3;\
+		echo "PrC Removing man pages" >&3;\
 		echo "RmF $(DESTDIR)$(MANDIR)/kermit.$(MANEXT)" >&3;\
 		echo 'EfM' >&3;\
 		echo;\
 	else\
-		echo "Not installing man page!\n";\
+		echo "Not installing man page!";\
+		echo;\
 	fi;\
 	echo CERTDIR=$(CERTDIR);\
 	if test -n "$(CERTDIR)"; then\
@@ -1500,7 +1504,7 @@ install:
 				echo  "$(CERTDIR) exists...";\
 			else\
 				echo "Creating $(CERTDIR)...";\
-				mkdir $(CERTDIR) || exit 1;\
+				(umask 022; mkdir -p $(CERTDIR)) || exit 1;\
 				chmod 755 $(CERTDIR) || exit 1;\
 			fi;\
 			echo "Installing certificates file...";\
@@ -1512,7 +1516,8 @@ install:
 			echo;\
 		fi;\
 	else\
-		echo "Not installing certificates file!\n";\
+		echo "Not installing certificates file!";\
+		echo;\
 	fi;\
 	echo SRCDIR=$(DESTDIR)$(SRCDIR);\
 	if test -n "$(SRCDIR)"; then\
@@ -1521,20 +1526,22 @@ install:
 			echo  "$(DESTDIR)$(SRCDIR) exists...";\
 		else\
 			echo "Creating $(DESTDIR)$(SRCDIR)/...";\
-			mkdir     $(DESTDIR)$(SRCDIR) || exit 1;\
+			(umask 022; mkdir -p $(DESTDIR)$(SRCDIR)) || exit 1;\
 			chmod 755 $(DESTDIR)$(SRCDIR);\
 		fi;\
 		echo "Copying source files to $(DESTDIR)$(SRCDIR)...";\
-		echo 'set flag=f\nPrC Removing source files' >&3;\
+		echo "set flag=f" >&3;\
+		echo "PrC Removing source files" >&3;\
 		for TextFile in COPYING.TXT ck[cuw_]*.[cwh] makefile; do\
-			cp $$TextFile $(DESTDIR)$(SRCDIR)/ && echo ".\c";\
+			cp $$TextFile $(DESTDIR)$(SRCDIR)/ && printf '.';\
 			echo "RmF $(DESTDIR)$(SRCDIR)/$$TextFile" >&3;\
 		done; echo;\
 		echo 'EfM' >&3;\
 		( cd $(DESTDIR)$(SRCDIR)/ &&\
 		ls -l COPYING.TXT ck[cuw_]*.[cwh] makefile );echo;\
 	else\
-		echo "Not installing source code!\n";\
+		echo "Not installing source code!";\
+		echo;\
 	fi;\
 	echo INFODIR=$(DESTDIR)$(INFODIR);\
 	if test -n "$(INFODIR)"; then\
@@ -1543,15 +1550,16 @@ install:
 			echo  "$(DESTDIR)$(INFODIR) exists...";\
 		else\
 			echo "Creating $(DESTDIR)$(INFODIR)/...";\
-			mkdir     $(DESTDIR)$(INFODIR) || exit 1;\
+			(umask 022; mkdir -p $(DESTDIR)$(INFODIR)) || exit 1;\
 			chmod 755 $(DESTDIR)$(INFODIR);\
 		fi;\
 		echo "Copying text files to $(DESTDIR)$(INFODIR)...";\
-		echo 'set flag=f\nPrC Removing text files' >&3;\
+		echo "set flag=f" >&3;\
+		echo "PrC Removing text files" >&3;\
 		FileCopyList='';\
 		for TextFile in $(TEXTFILES); do\
 			test -f $$TextFile || continue;\
-			cp $$TextFile $(DESTDIR)$(INFODIR) && echo ".\c" &&\
+			cp $$TextFile $(DESTDIR)$(INFODIR) && printf '.' &&\
 			FileCopyList="$$FileCopyList $$TextFile";\
 			echo "RmF $(DESTDIR)$(INFODIR)/$$TextFile" >&3;\
 		done; echo;\
@@ -1559,14 +1567,16 @@ install:
 		( cd $(DESTDIR)$(INFODIR)/ && chmod  644   $$FileCopyList );\
 		( cd $(DESTDIR)$(INFODIR)/ && pwd && ls -l $$FileCopyList );\
 	else\
-		echo "Not installing text files!\n";\
+		echo "Not installing text files!";\
+		echo;\
 	fi;\
-	echo "set flag=d\nPrN Removing empty dirs..." >&3;\
+	echo "set flag=d" >&3;\
+	echo "PrN Removing empty dirs..." >&3;\
 	echo "RmD $(DESTDIR)$(BINDIR)" >&3;\
 	echo "RmD $(DESTDIR)$(SRCDIR)" >&3;\
 	echo "RmD $(DESTDIR)$(INFODIR)" >&3;\
 	echo "RmD $(CERTDIR)" >&3;\
-	echo "RmD $(MANDIR)" >&3;\
+	echo "RmD $(DESTDIR)$(MANDIR)" >&3;\
 	echo "RmD $(DESTDIR)" >&3;\
 	echo "EfM" >&3;\
 	echo "PrN C-Kermit version $(CKVER) is uninstalled!" >&3;\
@@ -1577,6 +1587,15 @@ install:
 # functions. You would get syntax errors for some older Bourne shells! Best is
 # you don't change or remove anything.
 #
+# Some versions of make run this with "sh -e", so RmF and RmD must return 0
+# when there is nothing to remove.  Otherwise we'd quit partway through.
+# Here and in install, we use printf rather than \c or \n in echo, because
+# not every shell's echo expands them.
+#
+# On a case-insensitive filesystem (e.g. on macOS), make would take the
+# UNINSTALL script for this target and say it's up to date.
+#
+.PHONY: uninstall
 uninstall:
 	@if test ! -f UNINSTALL; then\
 		echo "?C-Kermit UNINSTALL data file not found!";\
@@ -1588,12 +1607,16 @@ uninstall:
 		exit 2;\
 	fi;\
 	PrN () { echo "$$*"; };\
-	PrC () { echo "$$* \c"; };\
-	RmF () { test -f "$$1" && rm -f "$$1" && echo ".\c" && flag=F ; };\
+	PrC () { printf '%s ' "$$*"; };\
+	RmF () { \
+	test -f "$$1" && rm -f "$$1" && printf '.' && flag=F;\
+	return 0; \
+	};\
 	RmD () { \
 	dir=$$1;\
 	while test -d "$$dir"; do\
-		rmdir "$$dir" 2>&- || return && echo "$$dir" && flag=D;\
+		rmdir "$$dir" 2>/dev/null || return 0;\
+		echo "$$dir"; flag=D;\
 		dir=`echo "$$dir" | sed 's!/[^/]*/*$$!!'`;\
 	done; \
 	};\
