@@ -971,18 +971,18 @@ CERTDIR =
 TEXTFILES = COPYING.TXT ckcbwr.txt ckubwr.txt ckuins.txt ckccfg.txt \
 		ckcplm.txt ckermit.ini ckermod.ini ckermit70.txt ckermit80.txt
 
-# How many targets?
+ALL = $(WERMIT)
+
+# Keep this the first target, so that plain "make" runs it.
+all: $(ALL)
+
+# How many targets?  Skip variables that have a colon in the value.
 count:
-	@grep -c '^[^#[:space:]].*:' makefile
+	@grep -c '^[^#[:space:]][^=]*:' makefile
 
 # List all targets
 list:
-	@grep '^[^#[:space:]].*:' makefile | sed 's/:.*$/:/'
-	# @grep '^[^#[:space:]].*:' makefile
-
-ALL = $(WERMIT)
-
-all: $(ALL)
+	@grep '^[^#[:space:]][^=]*:' makefile | sed 's/:.*$$/:/'
 
 .c.o:
 	$(CC) $(CFLAGS) -DKTARGET=\"$(KTARGET)\" -c $<

@@ -1,5 +1,5 @@
 """
-Tests of the makefile's install and uninstall targets.
+Tests of the makefile's default, install, and uninstall targets.
 
 Install writes an UNINSTALL script to the current directory, so each
 test runs make in a scratch directory that has a copy of the makefile
@@ -202,3 +202,30 @@ def test_uninstall_runs_despite_file_of_same_name(tmp_path, build):
     (build / "uninstall").touch()
     uninstall(build, f"prefix={prefix}")
     assert not prefix.exists()
+
+
+def test_default_target_prints_help(build):
+    """Verify make with no target says that it needs a platform."""
+    result = make(build, "-s")  # An option, so there's no target
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "You must tell which platform" in result.stdout
+
+
+def test_count_target(build):
+    """Verify make count still prints a number."""
+    result = make(build, "count")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert int(result.stdout) > 0
+
+
+def test_list_target(build):
+    """Verify make list prints the names of the lines count counts."""
+    result = make(build, "list")
+    assert result.returncode == 0, result.stdout + result.stderr
+    lines = result.stdout.splitlines()
+    assert "all:" in lines
+    # Variables aren't targets, even if there's a colon in the value.
+    assert not [line for line in lines
+                if line.startswith("#") or "=" in line
+                or not line.endswith(":")]
+    assert len(lines) == int(make(build, "count").stdout)

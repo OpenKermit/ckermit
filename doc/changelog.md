@@ -37,6 +37,15 @@ December 23, 2026
 - `make uninstall` now works on macOS, where it said `uninstall` was up to date
   and removed nothing due to the case-insensitive filesystem.
 
+- [10] Typing `make` without a target once again tells you to pick a platform,
+  such as `make linux`.  It used to print only a number, the count of targets in
+  the makefile.  Commit 1755b856 introduced the bug in C-Kermit 10.0 Beta.01 of
+  2022.
+
+- [10] `make list` now lists the makefile's targets.  It used to fail with an
+  error from `sed`.  Commit 644a775b introduced the bug in C-Kermit 10.0 Beta.03
+  of 2022.
+
 # C-Kermit 11.1.524
 
 December 11, 2026
