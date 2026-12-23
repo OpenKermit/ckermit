@@ -2,7 +2,7 @@
 
 # C-Kermit 11.1.525
 
-Unreleased
+December 23, 2026
 
 ## Behavior change
 
@@ -13,13 +13,15 @@ Unreleased
   pseudoterminal and uses Ctrl-L to end a command, send a carriage return
   instead.
 
-## Bugs Fixed
+## Other changes
 
 - [7, 8] Fixed memory corruption and garbled strings when C-Kermit was built
   with `-DNOCKSTRNCPY`.  No makefile target sets this undocumented option, so
   default builds were not affected.  The option now has no effect.  Commit
   d0f8b1da introduced the bug in C-Kermit 7.0.197 of 2000.  Commit c88d9b85
   added another instance in C-Kermit 8.0.200 of 2001.
+
+- Fedora is now built in CI.
 
 # C-Kermit 11.1.524
 
