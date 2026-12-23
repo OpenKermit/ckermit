@@ -1592,6 +1592,10 @@ install:
 # Here and in install, we use printf rather than \c or \n in echo, because
 # not every shell's echo expands them.
 #
+# On a case-insensitive filesystem (e.g. on macOS), make would take the
+# UNINSTALL script for this target and say it's up to date.
+#
+.PHONY: uninstall
 uninstall:
 	@if test ! -f UNINSTALL; then\
 		echo "?C-Kermit UNINSTALL data file not found!";\

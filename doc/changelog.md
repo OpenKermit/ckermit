@@ -32,6 +32,9 @@ December 22, 2026
   also no longer prints stray errors and `\c` on NetBSD.  Commit 7b4ce026
   introduced the bug in C-Kermit 8.0.206 of 2002.
 
+- `make uninstall` now works on macOS, where it said `uninstall` was up to date
+  and removed nothing.
+
 # C-Kermit 11.1.524
 
 December 11, 2026

@@ -189,3 +189,16 @@ def test_uninstall_keeps_other_files(tmp_path, build, shell_args):
     assert "Removing man pages - Nothing to remove!" in result.stdout
     assert os.listdir(prefix) == ["bin"]
     assert os.listdir(prefix / "bin") == ["other"]
+
+
+def test_uninstall_runs_despite_file_of_same_name(tmp_path, build):
+    """Verify make doesn't take the UNINSTALL script for the target.
+
+    They are the same name on a case-insensitive filesystem, as on macOS.
+    Elsewhere, a second file called uninstall has the same effect.
+    """
+    prefix = tmp_path / "prefix"
+    install(build, f"prefix={prefix}")
+    (build / "uninstall").touch()
+    uninstall(build, f"prefix={prefix}")
+    assert not prefix.exists()
